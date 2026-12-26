@@ -17,12 +17,17 @@ setup:
 	@echo "Toolchain ready."
 
 # build: host CLI binary
+GITHUB_CLIENT_ID ?=
+GITLAB_CLIENT_ID ?=
+
 build:
 	@echo "Building akama (host CLI)..."
 	go build -ldflags "\
 	-X github.com/jullury/akama/internal/config.Version=$(VERSION) \
 	-X github.com/jullury/akama/internal/config.BuildTime=$(BUILD_TIME) \
-	-X github.com/jullury/akama/internal/config.BuildPlatform=$(BUILD_PLATFORM)" \
+	-X github.com/jullury/akama/internal/config.BuildPlatform=$(BUILD_PLATFORM) \
+	-X github.com/jullury/akama/internal/config.GitHubClientID=$(GITHUB_CLIENT_ID) \
+	-X github.com/jullury/akama/internal/config.GitLabClientID=$(GITLAB_CLIENT_ID)" \
 	-o akama .
 	@echo "Build complete: ./akama (version: $(VERSION))"
 
@@ -48,7 +53,9 @@ dist:
 		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -ldflags "-s -w \
 		-X github.com/jullury/akama/internal/config.Version=$(VERSION) \
 		-X github.com/jullury/akama/internal/config.BuildTime=$(BUILD_TIME) \
-		-X github.com/jullury/akama/internal/config.BuildPlatform=$$os/$$arch" \
+		-X github.com/jullury/akama/internal/config.BuildPlatform=$$os/$$arch \
+		-X github.com/jullury/akama/internal/config.GitHubClientID=$(GITHUB_CLIENT_ID) \
+		-X github.com/jullury/akama/internal/config.GitLabClientID=$(GITLAB_CLIENT_ID)" \
 		-o "dist/akama-$$os-$$arch$$ext" . ; \
 	done
 	@echo "Host CLI binaries written to dist/"

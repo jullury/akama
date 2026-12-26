@@ -82,12 +82,16 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
           VERSION: ${{ needs.release.outputs.version }}
+          GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          GITLAB_CLIENT_ID: ${{ secrets.OAUTH_GITLAB_CLIENT_ID }}
         run: |
           go build \
             -ldflags "-s -w \
               -X github.com/jullury/akama/internal/config.Version=$VERSION \
               -X github.com/jullury/akama/internal/config.BuildTime=$(date -u +"%Y-%m-%dT%H:%M:%SZ") \
-              -X github.com/jullury/akama/internal/config.BuildPlatform=${{ matrix.goos }}/${{ matrix.goarch }}" \
+              -X github.com/jullury/akama/internal/config.BuildPlatform=${{ matrix.goos }}/${{ matrix.goarch }} \
+              -X github.com/jullury/akama/internal/config.GitHubClientID=$GITHUB_CLIENT_ID \
+              -X github.com/jullury/akama/internal/config.GitLabClientID=$GITLAB_CLIENT_ID" \
             -o "akama-${{ matrix.goos }}-${{ matrix.goarch }}${{ steps.suffix.outputs.ext }}" .
 
       - name: Upload binary to release
