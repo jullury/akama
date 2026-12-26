@@ -63,6 +63,16 @@ func runInit(cmd *cobra.Command, args []string) {
 	}
 	fmt.Println()
 
+	fmt.Println("Ollama URL [http://localhost:11434] (Ollama powers the knowledge base for semantic similarity across jobs):")
+	fmt.Print("  Leave blank to use the default, or enter a blank line to disable the knowledge base entirely: ")
+	var ollamaURL string
+	fmt.Scanln(&ollamaURL)
+	ollamaURL = strings.TrimSpace(ollamaURL)
+	if ollamaURL != "" {
+		cfg.OllamaURL = ollamaURL
+	}
+	fmt.Println()
+
 	fmt.Print("Telegram admin user ID (your Telegram user ID): ")
 	var adminID int64
 	fmt.Scanln(&adminID)

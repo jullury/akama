@@ -110,6 +110,7 @@ You will be prompted for:
 | Telegram bot token  | Create a bot via [@BotFather](https://t.me/BotFather)                 |
 | Agent             | `claude` (Anthropic API key) or `opencode` (OpenAI API key)           |
 | API key             | Key for the chosen agent                                               |
+| Ollama URL          | Ollama endpoint for the knowledge base (semantic similarity across jobs). Default: `http://localhost:11434`. Leave blank to disable. |
 | Workspace directory | Where repos are cloned — default: `~/.akama/workspaces`               |
 
 Configuration is saved to `~/.akama/config.yaml`.
@@ -254,7 +255,14 @@ default_agent: "claude"        # claude | opencode
 default_model: ""              # leave blank to use the agent's default
 agent_timeout_mins: 30         # kill the agent subprocess after this many minutes
 workspace_dir: "~/.akama/workspaces"
+ollama_url:    "http://localhost:11434"   # knowledge base / semantic similarity; empty disables it
 db_path:        "~/.akama/akama.db"
 log_path:       "~/.akama/akama.log"
 pid_path:       "~/.akama/akama.pid"
 ```
+
+### Ollama
+
+Ollama powers Akama's knowledge base, which provides semantic similarity matching across past jobs so the agent can learn from previous fixes. Set `ollama_url` in `~/.akama/config.yaml` (or override with the `OLLAMA_URL` environment variable). Leave it empty to disable the knowledge base entirely — Akama will still run jobs normally, just without cross-job similarity lookup.
+
+Ollama is not installed or managed by Akama — you run it yourself (e.g. `ollama serve` on `http://localhost:11434`).
