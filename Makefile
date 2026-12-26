@@ -26,12 +26,8 @@ setup:
 
 # build: host CLI binary
 build:
-	@echo "Building akama (host CLI) with OAuth credentials from .env..."
+	@echo "Building akama (host CLI)..."
 	go build -ldflags "\
-	-X github.com/jullury/akama/internal/config.GitHubClientID=$(GITHUB_CLIENT_ID) \
-	-X github.com/jullury/akama/internal/config.GitHubClientSecret=$(GITHUB_CLIENT_SECRET) \
-	-X github.com/jullury/akama/internal/config.GitLabClientID=$(GITLAB_CLIENT_ID) \
-	-X github.com/jullury/akama/internal/config.GitLabClientSecret=$(GITLAB_CLIENT_SECRET) \
 	-X github.com/jullury/akama/internal/config.Version=$(VERSION) \
 	-X github.com/jullury/akama/internal/config.BuildTime=$(BUILD_TIME) \
 	-X github.com/jullury/akama/internal/config.BuildPlatform=$(BUILD_PLATFORM)" \
@@ -68,10 +64,6 @@ dist:
 		if [ "$$os" = "windows" ]; then ext=".exe"; fi; \
 		echo "  Building $$os/$$arch..."; \
 		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -ldflags "-s -w \
-		-X github.com/jullury/akama/internal/config.GitHubClientID=$(GITHUB_CLIENT_ID) \
-		-X github.com/jullury/akama/internal/config.GitHubClientSecret=$(GITHUB_CLIENT_SECRET) \
-		-X github.com/jullury/akama/internal/config.GitLabClientID=$(GITLAB_CLIENT_ID) \
-		-X github.com/jullury/akama/internal/config.GitLabClientSecret=$(GITLAB_CLIENT_SECRET) \
 		-X github.com/jullury/akama/internal/config.Version=$(VERSION) \
 		-X github.com/jullury/akama/internal/config.BuildTime=$(BUILD_TIME) \
 		-X github.com/jullury/akama/internal/config.BuildPlatform=$$os/$$arch" \
