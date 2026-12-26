@@ -756,9 +756,9 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 						}
 					}
 				}
-			if ws, _ := conv.Data["plan_workspace"].(string); ws != "" {
-				os.RemoveAll(ws)
-			}
+				if ws, _ := conv.Data["plan_workspace"].(string); ws != "" {
+					os.RemoveAll(ws)
+				}
 			}
 			storage.ResetConversation(b.JobsDB, chatID, "telegram")
 			b.send(chatID, "Plan cancelled. You can send another issue URL to start over.")
@@ -924,12 +924,12 @@ func (b *Bot) handleText(chatID int64, text string) {
 		storage.ResetConversation(b.JobsDB, chatID, "telegram")
 
 		pendingData := map[string]interface{}{
-			"repo_url":      repoURL,
-			"provider":      providerName,
-			"token":         token,
-			"title":         title,
-			"body":          body,
-			"images":        "",
+			"repo_url": repoURL,
+			"provider": providerName,
+			"token":    token,
+			"title":    title,
+			"body":     body,
+			"images":   "",
 		}
 		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_issue_images", pendingData)
 		b.send(chatID, "Now you can send images to attach to the issue. Send images or /done to create the issue.")
@@ -1301,8 +1301,8 @@ func (b *Bot) handleText(chatID int64, text string) {
 		if j.Status == "running" {
 			// Queue the follow-up — it will be processed when the job finishes.
 			storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_followup", map[string]interface{}{
-				"job_id": float64(jobID),
-				"queued": true,
+				"job_id":      float64(jobID),
+				"queued":      true,
 				"queued_text": text,
 			})
 			b.send(chatID, fmt.Sprintf("Job #%d is still working. Your message has been queued and will be processed when it completes.", jobID))
@@ -1777,7 +1777,6 @@ func (b *Bot) processIssueWithImages(chatID int64, issueURL, gitToken, images st
 	if gitToken != "" {
 		token = gitToken
 	} else if conn != nil {
-		log.Printf("[processIssue] Found connection, token prefix: %s...", conn.GitToken[:10])
 		token = conn.GitToken
 	} else {
 		log.Printf("[processIssue] No connection found for repoURL=%q", lookupURL)
@@ -1861,9 +1860,9 @@ func (b *Bot) startJob(chatID int64, issueURL, gitToken, defaultBranch, images s
 		if provider.IsAuthError(err) {
 			pendingData := map[string]interface{}{
 				"pending_action": "process_issue",
-				"issue_url":     issueURL,
-				"repo_url":      repoURL,
-				"provider_name": providerName,
+				"issue_url":      issueURL,
+				"repo_url":       repoURL,
+				"provider_name":  providerName,
 			}
 			if saveErr := storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_token_refresh", pendingData); saveErr != nil {
 				log.Printf("[startPlanMode] Failed to save pending action: %v", saveErr)
@@ -2130,9 +2129,9 @@ func (b *Bot) continueIssueProcessing(chatID int64, issueURL, gitToken, defaultB
 		if provider.IsAuthError(err) {
 			pendingData := map[string]interface{}{
 				"pending_action": "process_issue",
-				"issue_url":     issueURL,
-				"repo_url":      repoURL,
-				"provider_name": providerName,
+				"issue_url":      issueURL,
+				"repo_url":       repoURL,
+				"provider_name":  providerName,
 			}
 			if saveErr := storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_token_refresh", pendingData); saveErr != nil {
 				log.Printf("[continueIssueProcessing] Failed to save pending action: %v", saveErr)

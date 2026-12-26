@@ -125,18 +125,23 @@ func StartGitHubDeviceFlow(clientID string) (*GitHubDeviceCode, error) {
 // Returns (token, nil, 0) on success, ("", ErrAuthPending, interval) if still waiting,
 // or ("", ErrAuthExpired, 0) / ("", error, 0) on failure.
 func PollGitHubToken(clientID, clientSecret, deviceCode string) (string, error, int) {
-	body, _ := json.Marshal(map[string]string{
-		"client_id":     clientID,
-		"client_secret": clientSecret,
-		"device_code":   deviceCode,
-		"grant_type":    "urn:ietf:params:oauth:grant-type:device_code",
-	})
+	form := url.Values{
+		"client_id":   {clientID},
+		"device_code": {deviceCode},
+		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+	}
+	// Le client_secret est optionnel pour le device flow GitHub (client public) :
+	// on ne l'ajoute que s'il a été configuré (évite de le faire fuiter dans les binaires).
+	if clientSecret != "" {
+		form.Set("client_secret", clientSecret)
+	}
+	body := []byte(form.Encode())
 	req, err := http.NewRequest("POST", "https://github.com/login/oauth/access_token", bytes.NewReader(body))
 	if err != nil {
 		return "", err, 0
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -145,7 +150,6 @@ func PollGitHubToken(clientID, clientSecret, deviceCode string) (string, error, 
 	defer resp.Body.Close()
 
 	raw, _ := io.ReadAll(resp.Body)
-	log.Printf("[PollGitHubToken] Response status=%d, body=%s", resp.StatusCode, string(raw))
 
 	var result GitHubTokenResponse
 	if err := json.Unmarshal(raw, &result); err != nil {
@@ -170,11 +174,11 @@ func PollGitHubToken(clientID, clientSecret, deviceCode string) (string, error, 
 	default:
 		return "", fmt.Errorf("GitHub OAuth error: %s - %s", result.Error, result.ErrorDesc), 0
 	}
- }
+}
 
 type GitHubIssue struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
 	Number int    `json:"number"`
 }
 
@@ -275,7 +279,6 @@ func FetchGitHubIssue(repoURL, token string) (*GitHubIssue, error) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
-	log.Printf("[FetchGitHubIssue] Fetching %s with token prefix: %s...", url, token[:10])
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch issue: %w", err)
