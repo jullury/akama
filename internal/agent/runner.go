@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -229,9 +230,16 @@ func (r *opencodeRunner) RunDetached(ctx context.Context, model, workspacePath, 
 }
 
 func (r *opencodeRunner) FetchModels(cfg *Config) []string {
-	env := []string{
-		"HOME=/home/worker",
-		"PATH=/home/worker/.opencode/bin:/home/worker/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+	// Mirror agentCmd: when running as root (inside the daemon container),
+	// use the container's minimal env with HOME=/home/worker. Otherwise
+	// (running on the host) inherit the caller's environment so opencode
+	// is found on the user's PATH and its config at ~/.opencode is loaded.
+	env := os.Environ()
+	if os.Getuid() == 0 {
+		env = []string{
+			"HOME=/home/worker",
+			"PATH=/home/worker/.opencode/bin:/home/worker/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		}
 	}
 	for envKey, v := range cfg.OpenCodeProviders {
 		if v != "" {
@@ -242,11 +250,19 @@ func (r *opencodeRunner) FetchModels(cfg *Config) []string {
 	cmd.Env = env
 	dropPrivileges(cmd)
 	out, err := cmd.Output()
-	if err == nil {
-		if models := parseModelLines(string(out)); len(models) > 0 {
-			return models
+	if err != nil {
+		log.Printf("opencode models: %v", err)
+		return []string{
+			"anthropic/claude-sonnet-4-6",
+			"anthropic/claude-haiku-4-5",
+			"openai/gpt-4o",
+			"openai/gpt-4o-mini",
 		}
 	}
+	if models := parseModelLines(string(out)); len(models) > 0 {
+		return models
+	}
+	log.Printf("opencode models returned no parseable models")
 	return []string{
 		"anthropic/claude-sonnet-4-6",
 		"anthropic/claude-haiku-4-5",
