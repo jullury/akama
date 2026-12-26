@@ -1,3 +1,9 @@
+# [3.17.0](https://github.com/jullury/akama/compare/v3.16.0...v3.17.0) (2026-12-26)
+
+### Features
+
+* **init:** prompt for Ollama URL in interactive setup ([950d078](https://github.com/jullury/akama/commit/950d07893f32d7186f549fb67e37f2f598407a61))
+
 # [3.16.0](https://github.com/jullury/akama/compare/v3.15.0...v3.16.0) (2026-12-26)
 
 ### Features
