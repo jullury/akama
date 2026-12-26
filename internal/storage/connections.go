@@ -2,6 +2,7 @@ package storage
 
 import (
 	"database/sql"
+	"fmt"
 	"time"
 )
 
@@ -18,8 +19,12 @@ type Connection struct {
 }
 
 func SaveConnection(db *sql.DB, chatID int64, provider, repoURL, gitToken, defaultBranch string) error {
-	_, err := db.Exec(`INSERT INTO connections (chat_id, provider, repo_url, git_token, default_branch) VALUES ($1, $2, $3, $4, $5)`,
-		chatID, provider, repoURL, encryptToken(gitToken), defaultBranch)
+	encTok, err := encryptToken(gitToken)
+	if err != nil {
+		return fmt.Errorf("encrypt token: %w", err)
+	}
+	_, err = db.Exec(`INSERT INTO connections (chat_id, provider, repo_url, git_token, default_branch) VALUES ($1, $2, $3, $4, $5)`,
+		chatID, provider, repoURL, encTok, defaultBranch)
 	return err
 }
 
@@ -37,7 +42,11 @@ func ListConnections(db *sql.DB, chatID int64) ([]*Connection, error) {
 		if err != nil {
 			return nil, err
 		}
-		c.GitToken = decryptToken(c.GitToken)
+		decTok, err := decryptToken(c.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		c.GitToken = decTok
 		if lastPolled.Valid {
 			c.LastPolledAt = &lastPolled.Time
 		}
@@ -62,7 +71,11 @@ func GetConnectionByID(db *sql.DB, id int64) (*Connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.GitToken = decryptToken(c.GitToken)
+	decTok, err := decryptToken(c.GitToken)
+	if err != nil {
+		return nil, err
+	}
+	c.GitToken = decTok
 	if lastPolled.Valid {
 		c.LastPolledAt = &lastPolled.Time
 	}
@@ -87,7 +100,11 @@ func FindConnectionByRepo(db *sql.DB, chatID int64, repoURL string) (*Connection
 	if err != nil {
 		return nil, err
 	}
-	c.GitToken = decryptToken(c.GitToken)
+	decTok, err := decryptToken(c.GitToken)
+	if err != nil {
+		return nil, err
+	}
+	c.GitToken = decTok
 	if lastPolled.Valid {
 		c.LastPolledAt = &lastPolled.Time
 	}
@@ -100,8 +117,12 @@ func SetConnectionAgent(db *sql.DB, id int64, agent, agentModel string) error {
 }
 
 func UpdateConnectionToken(db *sql.DB, chatID int64, repoURL, newToken string) error {
-	_, err := db.Exec(`UPDATE connections SET git_token = $1 WHERE chat_id = $2 AND repo_url = $3`,
-		encryptToken(newToken), chatID, repoURL)
+	encTok, err := encryptToken(newToken)
+	if err != nil {
+		return fmt.Errorf("encrypt token: %w", err)
+	}
+	_, err = db.Exec(`UPDATE connections SET git_token = $1 WHERE chat_id = $2 AND repo_url = $3`,
+		encTok, chatID, repoURL)
 	return err
 }
 
@@ -118,7 +139,11 @@ func ListAllConnections(db *sql.DB) ([]*Connection, error) {
 		if err := rows.Scan(&c.ID, &c.ChatID, &c.Provider, &c.RepoURL, &c.GitToken, &c.DefaultBranch, &c.Agent, &c.AgentModel, &lastPolled); err != nil {
 			return nil, err
 		}
-		c.GitToken = decryptToken(c.GitToken)
+		decTok, err := decryptToken(c.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		c.GitToken = decTok
 		if lastPolled.Valid {
 			c.LastPolledAt = &lastPolled.Time
 		}

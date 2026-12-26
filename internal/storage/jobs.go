@@ -41,11 +41,15 @@ func CreateJob(db *sql.DB, j *Job) (int64, error) {
 	if status == "" {
 		status = "pending"
 	}
-	err := db.QueryRow(`
+	encTok, err := encryptToken(j.GitToken)
+	if err != nil {
+		return 0, fmt.Errorf("encrypt token: %w", err)
+	}
+	err = db.QueryRow(`
 		INSERT INTO jobs (chat_id, issue_id, issue_title, issue_body, issue_url, repo_url, provider, git_token, agent, agent_model, status, default_branch, images, group_id, plan)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
-		j.ChatID, j.IssueID, j.IssueTitle, j.IssueBody, j.IssueURL, j.RepoURL, j.Provider, encryptToken(j.GitToken), j.Agent, j.AgentModel, status, j.DefaultBranch, j.Images, j.GroupID, j.Plan).Scan(&id)
+		j.ChatID, j.IssueID, j.IssueTitle, j.IssueBody, j.IssueURL, j.RepoURL, j.Provider, encTok, j.Agent, j.AgentModel, status, j.DefaultBranch, j.Images, j.GroupID, j.Plan).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("create job: %w", err)
 	}
@@ -75,7 +79,11 @@ func scanJob(row *sql.Row) (*Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	j.GitToken = decryptToken(j.GitToken)
+	decTok, err := decryptToken(j.GitToken)
+	if err != nil {
+		return nil, err
+	}
+	j.GitToken = decTok
 	j.CreatedAt = createdAt
 	j.UpdatedAt = updatedAt
 	if lastReview.Valid {
@@ -153,8 +161,12 @@ func SetJobNotifMsgID(db *sql.DB, id int64, msgID int64) error {
 }
 
 func UpdateJobToken(db *sql.DB, id int64, token string) error {
-	_, err := db.Exec(`UPDATE jobs SET git_token = $1, updated_at = NOW() WHERE id = $2`,
-		encryptToken(token), id)
+	encTok, err := encryptToken(token)
+	if err != nil {
+		return fmt.Errorf("encrypt token: %w", err)
+	}
+	_, err = db.Exec(`UPDATE jobs SET git_token = $1, updated_at = NOW() WHERE id = $2`,
+		encTok, id)
 	return err
 }
 
@@ -182,7 +194,11 @@ func FindJobsByGroupID(db *sql.DB, groupID string) ([]*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {
@@ -261,7 +277,11 @@ func ListJobsByChatIDWithOffset(db *sql.DB, chatID int64, filterStatus string, l
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {
@@ -290,7 +310,11 @@ func ListJobsByChatID(db *sql.DB, chatID int64, limit int) ([]*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {
@@ -319,7 +343,11 @@ func ListFailedJobsByChatID(db *sql.DB, chatID int64) ([]*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {
@@ -354,7 +382,11 @@ func ListJobs(db *sql.DB, limit, offset int) ([]*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {
@@ -376,11 +408,15 @@ func CreateJobWithPlan(db *sql.DB, j *Job) (int64, error) {
 	if status == "" {
 		status = "pending"
 	}
-	err := db.QueryRow(`
+	encTok, err := encryptToken(j.GitToken)
+	if err != nil {
+		return 0, fmt.Errorf("encrypt token: %w", err)
+	}
+	err = db.QueryRow(`
 		INSERT INTO jobs (chat_id, issue_id, issue_title, issue_body, issue_url, repo_url, provider, git_token, agent, agent_model, status, default_branch, images, group_id, plan)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
-		j.ChatID, j.IssueID, j.IssueTitle, j.IssueBody, j.IssueURL, j.RepoURL, j.Provider, encryptToken(j.GitToken), j.Agent, j.AgentModel, status, j.DefaultBranch, j.Images, j.GroupID, j.Plan).Scan(&id)
+		j.ChatID, j.IssueID, j.IssueTitle, j.IssueBody, j.IssueURL, j.RepoURL, j.Provider, encTok, j.Agent, j.AgentModel, status, j.DefaultBranch, j.Images, j.GroupID, j.Plan).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("create job with plan: %w", err)
 	}
@@ -415,7 +451,11 @@ func FindJobsByPRCreatedStatus(db *sql.DB) ([]*Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		j.GitToken = decryptToken(j.GitToken)
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
 		j.CreatedAt = createdAt
 		j.UpdatedAt = updatedAt
 		if lastReview.Valid {

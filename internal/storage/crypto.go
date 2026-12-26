@@ -2,6 +2,7 @@ package storage
 
 import (
 	"database/sql"
+	"fmt"
 
 	"github.com/jullury/akama/internal/crypto"
 )
@@ -12,26 +13,38 @@ func SetEncryptionKey(key []byte) {
 	encKey = key
 }
 
-func encryptToken(tok string) string {
-	if len(encKey) == 0 || tok == "" {
-		return tok
+// encryptToken chiffre un jeton de manière fail-closed : si la clé est absente
+// ou que le chiffrement échoue, une erreur est retournée et le jeton n'est JAMAIS
+// stocké en clair. Un jeton vide reste vide.
+func encryptToken(tok string) (string, error) {
+	if tok == "" {
+		return "", nil
+	}
+	if len(encKey) == 0 {
+		return "", fmt.Errorf("encryption key not set")
 	}
 	enc, err := crypto.Encrypt(encKey, tok)
 	if err != nil {
-		return tok
+		return "", fmt.Errorf("encrypt token: %w", err)
 	}
-	return enc
+	return enc, nil
 }
 
-func decryptToken(tok string) string {
-	if len(encKey) == 0 || tok == "" {
-		return tok
+// decryptToken déchiffre un jeton. Si aucune clé n'est configurée, le jeton est
+// retourné tel quel (pas de chiffrement activé). Si une clé est configurée mais
+// que le déchiffrement échoue, une erreur est retournée (fail-closed).
+func decryptToken(tok string) (string, error) {
+	if tok == "" {
+		return "", nil
+	}
+	if len(encKey) == 0 {
+		return tok, nil
 	}
 	dec, err := crypto.Decrypt(encKey, tok)
 	if err != nil {
-		return tok // tolerate plaintext tokens (pre-migration)
+		return "", fmt.Errorf("decrypt token: %w", err)
 	}
-	return dec
+	return dec, nil
 }
 
 func MigrateTokenEncryption(db *sql.DB) error {
@@ -69,8 +82,11 @@ func MigrateTokenEncryption(db *sql.DB) error {
 	}
 	rows.Close()
 	for i, id := range connIDs {
-		enc := encryptToken(connToks[i])
-		if _, err := tx.Exec(`UPDATE connections SET git_token = ? WHERE id = ?`, enc, id); err != nil {
+		enc, err := encryptToken(connToks[i])
+		if err != nil {
+			return fmt.Errorf("encrypt connection token id=%d: %w", id, err)
+		}
+		if _, err := tx.Exec(`UPDATE connections SET git_token = $1 WHERE id = $2`, enc, id); err != nil {
 			return err
 		}
 	}
@@ -94,8 +110,11 @@ func MigrateTokenEncryption(db *sql.DB) error {
 	}
 	rows.Close()
 	for i, id := range jobIDs {
-		enc := encryptToken(jobToks[i])
-		if _, err := tx.Exec(`UPDATE jobs SET git_token = ? WHERE id = ?`, enc, id); err != nil {
+		enc, err := encryptToken(jobToks[i])
+		if err != nil {
+			return fmt.Errorf("encrypt job token id=%d: %w", id, err)
+		}
+		if _, err := tx.Exec(`UPDATE jobs SET git_token = $1 WHERE id = $2`, enc, id); err != nil {
 			return err
 		}
 	}

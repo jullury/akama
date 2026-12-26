@@ -180,7 +180,11 @@ func FindConnectionsByChat(db *sql.DB, chatID int64) ([]*Connection, error) {
 		if err := rows.Scan(&c.ID, &c.ChatID, &c.Provider, &c.RepoURL, &c.GitToken, &c.DefaultBranch, &c.Agent, &c.AgentModel, &lastPolled); err != nil {
 			return nil, err
 		}
-		c.GitToken = decryptToken(c.GitToken)
+		decTok, err := decryptToken(c.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		c.GitToken = decTok
 		if lastPolled.Valid {
 			c.LastPolledAt = &lastPolled.Time
 		}
