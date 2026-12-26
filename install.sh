@@ -36,7 +36,18 @@ echo "Installing to ${INSTALL_DIR}/akama..."
 if [ -w "$INSTALL_DIR" ]; then
   mv "/tmp/akama" "${INSTALL_DIR}/akama"
 else
-  sudo mv "/tmp/akama" "${INSTALL_DIR}/akama"
+  # /usr/local/bin (or $INSTALL_DIR) is not writable without elevation. Fall
+  # back to a user-writable directory so installing never requires sudo or
+  # admin privileges. Works on Linux, macOS and Windows.
+  USER_BIN="$HOME/.local/bin"
+  mkdir -p "$USER_BIN"
+  mv "/tmp/akama" "${USER_BIN}/akama"
+  chmod +x "${USER_BIN}/akama"
+  echo ""
+  echo "Note: ${INSTALL_DIR} was not writable without elevation."
+  echo "akama installed to: ${USER_BIN}/akama"
+  echo "Add ${USER_BIN} to your PATH, or run ${USER_BIN}/akama directly."
+  INSTALL_DIR="$USER_BIN"
 fi
 
 echo ""
