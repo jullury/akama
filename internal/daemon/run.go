@@ -147,10 +147,12 @@ func Run(cfgPath string) {
 		cancel()
 	}()
 
+	opencodeEnv, _ := storage.GetOpenCodeEnvVars(db)
 	agentCfg := &agent.Config{
-		APIKeys:          cfg.APIKeys,
-		TimeoutMins:      cfg.AgentTimeoutMins,
-		WorkspaceBaseDir: cfg.WorkspaceDir,
+		APIKeys:           cfg.APIKeys,
+		TimeoutMins:       cfg.AgentTimeoutMins,
+		WorkspaceBaseDir:  cfg.WorkspaceDir,
+		OpenCodeProviders: opencodeEnv,
 	}
 	job.InitScheduler(db, b.API, agentCfg, cfg.WorkspaceDir, cfg.MaxConcurrentJobs, cfg.QuietHoursStart, cfg.QuietHoursEnd, cfg.OllamaURL)
 	job.StartLabelPoller(ctx, db, b.API, agentCfg, cfg)

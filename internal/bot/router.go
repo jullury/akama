@@ -333,9 +333,11 @@ func (b *Bot) handleReply(chatID int64, msg *tgbotapi.Message) {
 	}
 
 	if j.Status == "pr_created" || j.Status == "updating" {
+		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
-			APIKeys:     b.Config.APIKeys,
-			TimeoutMins: b.Config.AgentTimeoutMins,
+			APIKeys:           b.Config.APIKeys,
+			TimeoutMins:       b.Config.AgentTimeoutMins,
+			OpenCodeProviders: opencodeEnv,
 		}
 		go job.RunFollowUp(b.ctx, j.ID, msg.Text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, fmt.Sprintf("[%s] Updating...", j.Provider))
@@ -343,9 +345,11 @@ func (b *Bot) handleReply(chatID int64, msg *tgbotapi.Message) {
 		// Agent asked a question — treat this reply as the answer.
 		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_agent_input",
 			map[string]interface{}{"job_id": float64(j.ID)})
+		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
-			APIKeys:     b.Config.APIKeys,
-			TimeoutMins: b.Config.AgentTimeoutMins,
+			APIKeys:           b.Config.APIKeys,
+			TimeoutMins:       b.Config.AgentTimeoutMins,
+			OpenCodeProviders: opencodeEnv,
 		}
 		go job.RunFollowUp(b.ctx, j.ID, msg.Text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, fmt.Sprintf("[%s] Got it, continuing work...", j.Provider))
@@ -421,8 +425,69 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
+	case "config:opencode_provider":
+		if !storage.IsAdmin(b.JobsDB, chatID) {
+			b.send(chatID, "Only the admin can manage OpenCode providers.")
+			return
+		}
+		b.sendOpenCodeProviderList(chatID)
+	case "config:opencode_provider:add":
+		if !storage.IsAdmin(b.JobsDB, chatID) {
+			b.send(chatID, "Only the admin can manage OpenCode providers.")
+			return
+		}
+		keyboard := tgbotapi.NewInlineKeyboardMarkup(
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Google", "config:opencode_provider:known:google"),
+				tgbotapi.NewInlineKeyboardButtonData("OpenRouter", "config:opencode_provider:known:openrouter"),
+			),
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Moonshot", "config:opencode_provider:known:moonshot"),
+				tgbotapi.NewInlineKeyboardButtonData("NVIDIA", "config:opencode_provider:known:nvidia"),
+			),
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Other (type id)", "config:opencode_provider:custom"),
+			),
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Back", "config:opencode_provider"),
+			),
+		)
+		msg := tgbotapi.NewMessage(chatID, "Select a provider to connect:")
+		msg.ReplyMarkup = keyboard
+		b.API.Send(msg)
+	case "config:opencode_provider:custom":
+		if !storage.IsAdmin(b.JobsDB, chatID) {
+			b.send(chatID, "Only the admin can manage OpenCode providers.")
+			return
+		}
+		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_opencode_provider_custom_id", nil)
+		b.send(chatID, "Enter the OpenCode provider id (e.g. deepseek, groq, anthropic):")
+	case "config:back":
+		b.handleConfig(chatID)
 	default:
-		if connIDStr, ok := strings.CutPrefix(data, "newissue:toggle:"); ok {
+		if rest, ok := strings.CutPrefix(data, "config:opencode_provider:known:"); ok {
+			if !storage.IsAdmin(b.JobsDB, chatID) {
+				b.send(chatID, "Only the admin can manage OpenCode providers.")
+				return
+			}
+			provider := rest
+			storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_opencode_provider_key",
+				map[string]interface{}{"provider": provider})
+			b.send(chatID, fmt.Sprintf("Enter the API key for provider %q:", provider))
+		} else if rest, ok := strings.CutPrefix(data, "config:opencode_provider:delete:"); ok {
+			if !storage.IsAdmin(b.JobsDB, chatID) {
+				b.send(chatID, "Only the admin can manage OpenCode providers.")
+				return
+			}
+			provider := rest
+			if err := storage.DeleteOpenCodeProvider(b.JobsDB, provider); err != nil {
+				log.Printf("delete opencode provider: %v", err)
+				b.send(chatID, fmt.Sprintf("Failed to remove provider %s: %v", provider, err))
+				return
+			}
+			b.send(chatID, fmt.Sprintf("Provider %s removed.", provider))
+			b.sendOpenCodeProviderList(chatID)
+		} else if connIDStr, ok := strings.CutPrefix(data, "newissue:toggle:"); ok {
 			var connID int64
 			fmt.Sscanf(connIDStr, "%d", &connID)
 			conv, err := storage.GetConversation(b.JobsDB, chatID, "telegram")
@@ -1046,6 +1111,35 @@ func (b *Bot) handleText(chatID int64, text string) {
 			log.Printf("set user config: %v", err)
 			b.send(chatID, "Failed to save config.")
 		}
+	case "await_opencode_provider_custom_id":
+		provider := strings.TrimSpace(text)
+		if provider == "" {
+			b.send(chatID, "Provider id cannot be empty. Use /cancel to abort.")
+			return
+		}
+		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_opencode_provider_key",
+			map[string]interface{}{"provider": provider})
+		b.send(chatID, fmt.Sprintf("Enter the API key for provider %q:", provider))
+	case "await_opencode_provider_key":
+		provider, _ := conv.Data["provider"].(string)
+		if provider == "" {
+			storage.ResetConversation(b.JobsDB, chatID, "telegram")
+			b.send(chatID, "Provider context lost. Use /config to start over.")
+			return
+		}
+		apiKey := strings.TrimSpace(text)
+		if apiKey == "" {
+			b.send(chatID, "API key cannot be empty. Use /cancel to abort.")
+			return
+		}
+		storage.ResetConversation(b.JobsDB, chatID, "telegram")
+		if err := storage.SaveOpenCodeProvider(b.JobsDB, provider, apiKey, ""); err != nil {
+			log.Printf("save opencode provider: %v", err)
+			b.send(chatID, fmt.Sprintf("Failed to save provider %s: %v", provider, err))
+			return
+		}
+		b.send(chatID, fmt.Sprintf("✅ Provider %s connected. Its models will appear in the OpenCode model list.", provider))
+		b.sendOpenCodeProviderList(chatID)
 	case "await_agent_input":
 		jobIDFloat, _ := conv.Data["job_id"].(float64)
 		jobID := int64(jobIDFloat)
@@ -1122,10 +1216,12 @@ func (b *Bot) handleText(chatID int64, text string) {
 			agentName = b.Config.DefaultAgent
 		}
 
+		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
-			APIKeys:          b.Config.APIKeys,
-			TimeoutMins:      b.Config.AgentTimeoutMins,
-			WorkspaceBaseDir: b.Config.WorkspaceDir,
+			APIKeys:           b.Config.APIKeys,
+			TimeoutMins:       b.Config.AgentTimeoutMins,
+			WorkspaceBaseDir:  b.Config.WorkspaceDir,
+			OpenCodeProviders: opencodeEnv,
 		}
 
 		b.send(chatID, "Generating implementation plan...")
@@ -1216,10 +1312,12 @@ func (b *Bot) handleText(chatID int64, text string) {
 			agentName = b.Config.DefaultAgent
 		}
 
+		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
-			APIKeys:          b.Config.APIKeys,
-			TimeoutMins:      b.Config.AgentTimeoutMins,
-			WorkspaceBaseDir: b.Config.WorkspaceDir,
+			APIKeys:           b.Config.APIKeys,
+			TimeoutMins:       b.Config.AgentTimeoutMins,
+			WorkspaceBaseDir:  b.Config.WorkspaceDir,
+			OpenCodeProviders: opencodeEnv,
 		}
 
 		updatedAnswers := answers

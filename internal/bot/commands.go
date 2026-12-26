@@ -151,9 +151,60 @@ func (b *Bot) handleConfig(chatID int64) {
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData("AI Model", "config:model"),
 		),
+		tgbotapi.NewInlineKeyboardRow(
+			tgbotapi.NewInlineKeyboardButtonData("OpenCode providers", "config:opencode_provider"),
+		),
 	)
 	msg := tgbotapi.NewMessage(chatID, text)
 	msg.ReplyMarkup = keyboard
+	b.API.Send(msg)
+}
+
+func (b *Bot) sendOpenCodeProviderList(chatID int64) {
+	providers, err := storage.GetOpenCodeProviders(b.JobsDB)
+	if err != nil {
+		b.send(chatID, fmt.Sprintf("Failed to load OpenCode providers: %v", err))
+		return
+	}
+
+	var lines []string
+	lines = append(lines, "OpenCode providers")
+	lines = append(lines, "")
+	if len(providers) == 0 {
+		lines = append(lines, "No providers connected yet.")
+	} else {
+		lines = append(lines, "Connected providers:")
+		for _, p := range providers {
+			keyDisplay := "—"
+			if p.APIKey != "" {
+				keyDisplay = strings.Repeat("*", 8)
+			}
+			lines = append(lines, fmt.Sprintf("• %s — %s", p.Provider, keyDisplay))
+		}
+	}
+	lines = append(lines, "")
+	lines = append(lines, "Tap \"Add\" to connect a new provider.")
+
+	var rows [][]tgbotapi.InlineKeyboardButton
+	rows = append(rows, tgbotapi.NewInlineKeyboardRow(
+		tgbotapi.NewInlineKeyboardButtonData("Add provider", "config:opencode_provider:add"),
+	))
+	if len(providers) > 0 {
+		var delRow []tgbotapi.InlineKeyboardButton
+		for _, p := range providers {
+			delRow = append(delRow, tgbotapi.NewInlineKeyboardButtonData(
+				fmt.Sprintf("Remove %s", p.Provider),
+				fmt.Sprintf("config:opencode_provider:delete:%s", p.Provider),
+			))
+		}
+		rows = append(rows, delRow)
+	}
+	rows = append(rows, tgbotapi.NewInlineKeyboardRow(
+		tgbotapi.NewInlineKeyboardButtonData("Back", "config:back"),
+	))
+
+	msg := tgbotapi.NewMessage(chatID, strings.Join(lines, "\n"))
+	msg.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(rows...)
 	b.API.Send(msg)
 }
 
