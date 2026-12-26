@@ -1,3 +1,18 @@
+# [3.15.0](https://github.com/jullury/akama/compare/v3.14.0...v3.15.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **securite:** ne plus logger les jetons OAuth ([02518c0](https://github.com/jullury/akama/commit/02518c0d3a950df4adadb71281bdcdb0044c9a18))
+* **securite:** rend le client_secret optionnel dans le flux de token GitLab ([ba267ef](https://github.com/jullury/akama/commit/ba267ef8581665a550a09795e39c24e1fe140f7c))
+* **securite:** retire les credentials OAuth des binaires de release ([08aceea](https://github.com/jullury/akama/commit/08aceea881d13d1235dcebb7a595d1e3c1e285a2))
+* **storage:** placeholders PostgreSQL  + chiffrement fail-closed ([fe50617](https://github.com/jullury/akama/commit/fe506178aa294d9a153ee2494beb75735a13e1d1))
+
+
+### Features
+
+* **job:** applique agent_timeout_mins via context.WithTimeout ([b45ebbf](https://github.com/jullury/akama/commit/b45ebbfbe7f89f26c62683a54a9d1718d0e6d50c))
+
 # [3.14.0](https://github.com/jullury/akama/compare/v3.13.0...v3.14.0) (2026-10-19)
 
 
