@@ -1,3 +1,9 @@
+## [3.19.2](https://github.com/jullury/akama/compare/v3.19.1...v3.19.2) (2026-12-26)
+
+### Bug Fixes
+
+* inherit caller env when listing opencode models ([28833b7](https://github.com/jullury/akama/commit/28833b77d73f4d6b49254d499984858f16e37bf7))
+
 ## [3.19.1](https://github.com/jullury/akama/compare/v3.19.0...v3.19.1) (2026-12-26)
 
 ### Bug Fixes
