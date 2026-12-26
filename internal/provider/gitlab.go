@@ -74,7 +74,6 @@ func UploadGitLabImage(token, repoURL string, imageData []byte) (string, error) 
 	return result.URL, nil
 }
 
-
 type GitLabDeviceCode struct {
 	DeviceCode      string `json:"device_code"`
 	UserCode        string `json:"user_code"`
@@ -114,10 +113,14 @@ func StartGitLabDeviceFlow(clientID string) (*GitLabDeviceCode, error) {
 // PollGitLabToken polls for the access token after the user authorizes.
 func PollGitLabToken(clientID, clientSecret, deviceCode string) (string, error, int) {
 	form := url.Values{
-		"client_id":     {clientID},
-		"client_secret": {clientSecret},
-		"device_code":   {deviceCode},
-		"grant_type":    {"urn:ietf:params:oauth:grant-type:device_code"},
+		"client_id":   {clientID},
+		"device_code": {deviceCode},
+		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+	}
+	// Le client_secret est ajouté seulement s'il a été configuré (évite de le
+	// faire fuiter dans les binaires de release).
+	if clientSecret != "" {
+		form.Set("client_secret", clientSecret)
 	}
 	req, err := http.NewRequest("POST", "https://gitlab.com/oauth/token", strings.NewReader(form.Encode()))
 	if err != nil {
@@ -165,10 +168,10 @@ type GitLabMR struct {
 }
 
 type GitLabMRRequest struct {
-	Title         string `json:"title"`
-	SourceBranch   string `json:"source_branch"`
-	TargetBranch   string `json:"target_branch"`
-	Description    string `json:"description"`
+	Title        string `json:"title"`
+	SourceBranch string `json:"source_branch"`
+	TargetBranch string `json:"target_branch"`
+	Description  string `json:"description"`
 }
 
 type GitLabIssueRequest struct {
