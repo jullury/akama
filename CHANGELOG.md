@@ -1,3 +1,14 @@
+# [3.20.0](https://github.com/jullury/akama/compare/v3.19.2...v3.20.0) (2026-12-26)
+
+### Bug Fixes
+
+* **ci:** abort update when daemon fails to stop in time ([c135468](https://github.com/jullury/akama/commit/c135468ffcc7cb700b86302e32233380fce3e5fa))
+* **tg:** keep model picker pagination stable across pages ([ddec848](https://github.com/jullury/akama/commit/ddec848a9151013394455c28ca8d5645c2402360))
+
+### Features
+
+* add version command ([4081909](https://github.com/jullury/akama/commit/4081909113f5b8410487077fa52a9cbc96632ac7))
+
 ## [3.19.2](https://github.com/jullury/akama/compare/v3.19.1...v3.19.2) (2026-12-26)
 
 ### Bug Fixes
