@@ -30,26 +30,23 @@ Compact guidance for agents working in the Akama repository.
 ## Build & Verify
 
 - **Toolchain**: After clone, run `make setup` or `curl https://mise.run/ | sh && mise install` to install Go and Node via [mise](https://mise.run/) (defined in `.mise.toml`).
-- **Two binaries, two build targets**:
-  - `make build` — builds host CLI (`./akama`) from root `main.go`. OAuth credentials injected via `-ldflags` from `.env` at compile time.
-  - `make build-daemon` — builds in-container daemon (`./akama-daemon`) from `cmd/akama-daemon/main.go`.
+- **Single binary**: `make build` — builds the host CLI (`./akama`) from root `main.go`. OAuth credentials injected via `-ldflags` from `.env` at compile time.
+- `make build-daemon` — builds the daemon entry point (`./akama-daemon`) from `cmd/akama-daemon/main.go` (same code path as `akama start --daemon`).
 - `.env` must contain: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` (case-sensitive).
 - Quick compile check without OAuth: `go build ./...` (sets `Version = "dev"`; `akama update` refuses dev builds).
-- Cross-compile: `make dist` builds 4 platforms (linux/amd64, linux/arm64, darwin/amd64, darwin/arm64) with `CGO_ENABLED=0`.
+- Cross-compile: `make dist` builds 5 platforms (linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64) with `CGO_ENABLED=0`.
 - **No test suite exists.** Build verification is `go build ./...` only.
 - Agent installers are in `internal/agent/runner.go` (`InstallClaudeCmd`, `InstallOpencodeCmd`). Called during `akama init` or via `akama update_agents` (Telegram command). No `install` CLI subcommand exists.
 
 ## Architecture
 
-- **Two binaries**:
-  - **`akama`** (host CLI): `main.go` → `cmd.Execute()`. Manages Docker containers, config, init.
-    - Commands: `init`, `start`, `stop`, `status`, `logs`, `restart`, `update`, `db`, `migrate`
+- **Single binary, host-native**: `akama` (root `main.go` → `cmd.Execute()`). Runs entirely on the host — no Docker, no PostgreSQL, no containers.
+    - Commands: `init`, `start`, `stop`, `status`, `logs`, `restart`, `update`
     - Built from: `.` (root `main.go`)
-  - **`akama-daemon`** (in-container): `cmd/akama-daemon/main.go`. Runs Telegram bot, agent execution, job scheduling.
-    - Built from: `./cmd/akama-daemon/`
-    - Runs inside Docker container (`ghcr.io/jullury/akama-daemon:latest`)
+- **Daemon**: `akama start` forks a background process via `daemon.ForkDaemon()` which runs `akama start --daemon` in the same binary, executing `daemon.Run()` (Telegram bot, agent execution, job scheduling).
+    - Built from: `cmd/akama-daemon/main.go` (entry point) / `internal/daemon/run.go` (shared logic)
 
-- **Daemon lifecycle**: `akama start` atomically claims PID file via `daemon.ClaimPIDFile()` (O_EXCL), then forks via `daemon.ForkDaemon()`. The child writes its own PID; the parent's PID file was just a lock. `akama stop` sends SIGTERM and polls `IsProcessAlive(pid)` (not the PID file) every 300ms with 35s timeout. This prevents a new daemon from starting while the old one's Telegram goroutines are still draining.
+- **Daemon lifecycle**: `akama start` forks via `daemon.ForkDaemon()`. The child writes its own PID to `cfg.PIDPath`; the parent polls `daemon.IsRunning(cfg.PIDPath)`. `akama stop` sends SIGTERM via `daemon.StopDaemon(cfg.PIDPath)` and polls `IsProcessAlive(pid)` every 300ms with 35s timeout. This prevents a new daemon from starting while the old one's Telegram goroutines are still draining.
 
 - **Package boundaries** (`internal/` prefix = private):
   - `cmd/` — Cobra CLI commands
@@ -58,14 +55,14 @@ Compact guidance for agents working in the Akama repository.
   - `storage/` — SQLite access, schema migrations, job/conversation/connection CRUD
   - `job/` — Job execution logic, retry wrapper, follow-up handling
   - `config/` — Config loading from `~/.akama/config.yaml`, OAuth variable exports
-  - `daemon/` — PID file management, fork logic
+  - `daemon/` — PID file management, fork logic, shared daemon run
   - `git/` — Clone, commit, push, askpass helpers
   - `provider/` — GitHub/GitLab API clients (OAuth device flow, issue/PR CRUD, CI polling)
   - `logger/` — Rotating log writer (daily or 10 MB trigger, keeps 7 gzip archives)
 
 ## Key Gotchas
 
-- **`migrations/001_akama.sql` is a stale PostgreSQL draft and is NOT used.** The canonical schema is inline in `internal/storage/db.go` (`migrate()` function), auto-applied on `storage.Open()`.
+- **The canonical schema is inline in `internal/storage/db.go` (`migrate()` function), auto-applied on `storage.Open()`.** The database is SQLite (`modernc.org/sqlite`) at `cfg.DBPath` (default `~/.akama/akama.db`). No PostgreSQL, no Docker.
 - **OAuth credentials are NOT in `config.yaml`** — they are baked in at build time via `make build` ldflags. CI uses `OAUTH_GITHUB_*` / `OAUTH_GITLAB_*` secrets (GitHub reserves `GITHUB_` prefix).
 - **Config paths with `~/` are expanded at runtime** in `internal/config/config.go` (`expandHome()`). On `Save()`, expanded absolute paths are written back, so the file may store `/Users/foo/.akama/...` not `~/...`.
 - **Agent output formats differ**: claude outputs single JSON `{"result":"..."}`; opencode (OpenCode 2) outputs NDJSON event stream and exits 0 on API errors (scan for `{"type":"api_error"}` events via `extractOpencodeError()`). Uses `--auto` (not `--dangerously-skip-permissions`) and stdin prompt.
@@ -78,7 +75,7 @@ Compact guidance for agents working in the Akama repository.
 - **No plan mode**: Posting an issue URL now creates a job and runs the profile pipeline directly (no interactive clarifying-questions/plan-review/confirm flow). Clarification lives in the spec phase.
 - **Workspace reuse**: If the workspace already exists (`.git` present), `git.Pull` (fetch + checkout -B + reset --hard + clean -fdx) updates it instead of skipping; falls back to re-clone on failure. Prevents stale local copies.
 - **Heartbeat cadence**: implement phase notifies every 5 min (process-aware); all other phases every 2 min via `runProfileWithHeartbeat`. CI polling every 2 min (20-min deadline). No notification in the first interval.
-- **Knowledge flow timing**: Fetch (`FindSimilarForRepo`) runs at the start of the job before profiles; embed/push (`EmbedJob`) runs in a background goroutine after PR creation (one per repo in grouped flows). Disabled when `OLLAMA_URL` is unset.
+- **Knowledge flow timing**: Fetch (`FindSimilarForRepo`) runs at the start of the job before profiles; embed/push (`EmbedJob`) runs in a background goroutine after PR creation (one per repo in grouped flows). Disabled when `OLLAMA_URL` is unset. **Note**: vector similarity search requires pgvector (PostgreSQL); without it, `FindSimilarForRepo`/`EmbedJob` are no-ops.
 - **Output parsing**: opencode's `parseOpencodeOutput` skips `tool_use` events entirely, so file-read/grep transcripts never leak into profile output or issue comments. claude uses `--output-format json` envelope.
 - **`Version = "dev"`** (default when building without ldflags): `akama update` and Telegram `/update` refuse to run.
 - **Message chunking**: Telegram has a 4096-character limit. `notifyChunked()` splits at 4000 chars, breaking at newlines.
@@ -106,35 +103,17 @@ Compact guidance for agents working in the Akama repository.
 
 ## Update Flow
 
-- **CLI `akama update`**: Downloads new daemon binary BEFORE stopping the container. In Docker, stopping daemon (PID 1) restarts the container — the binary must be on disk first.
-- **Telegram `/update`**: Same download-before-stop order. After download, sends SIGTERM to self. In Docker (PID 1), container restarts. In native mode, spawns a detached shell script that waits for the process to die, sleeps 3s, then starts the new daemon.
+- **CLI `akama update`**: Downloads the latest release binary, replaces the running binary on disk, stops the daemon (SIGTERM), then forks a new daemon via `daemon.ForkDaemon()`.
+- **Telegram `/update`**: Same download-before-stop order. After download, sends SIGTERM to self; the forked daemon restarts.
 - **Agent updates** (`/update_agents`): Updates `claude` and `opencode` via their package managers (brew, npm, curl fallback). Runs in a goroutine.
-
-## Docker Deployment
-
-- **`.env` for Docker**: Requires `TELEGRAM_BOT_TOKEN`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (NOT the build-time OAuth vars).
-- **Non-root user**: Container runs as `akama`. All `docker exec` commands must use `gosu akama` (e.g. `docker exec akama gosu akama akama init`, `docker exec -it akama gosu akama opencode login`).
-- **Entrypoint**: Container runs `akama-daemon` directly (not `akama --daemon`). The daemon is the only process, running as PID 1.
-- **Volume seeding** (`entrypoint.sh`): Binary at `/opt/akama/bin/akama-daemon` (from image) is compared against `/home/akama/.akama/bin/akama-daemon` (volume) via `sort -V`. Volume is overwritten only if empty or seed is strictly newer. This means `akama-daemon update` (writes to volume) survives container recreation.
-- **`CACHEBUST` build arg**: Forces re-download of the binary on `docker compose build`. Use `CACHEBUST=$(date +%s) docker compose build`.
-- **`restart: unless-stopped`**: Container auto-restarts. For forced recreation: `docker compose up -d --force-recreate`.
-- **Config generation**: `config.yaml` is generated at container startup from `TELEGRAM_BOT_TOKEN`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` env vars. Default agent is `opencode`.
-- **DB init**: `akama status` is called at startup to auto-create the SQLite DB and run migrations.
-- **Logs**: Daemon runs as PID 1, logs are teed to stdout, captured by `docker logs`.
-
-## Release & CI
-
-- `.github/workflows/release.yml`: semantic-release on push to `main` creates git tag + GitHub release → builds 4 binaries with version injected via `-X config.Version=$VERSION` → uploads via `gh release upload`.
-- **Commits must follow [Conventional Commits](https://www.conventionalcommits.org):** `fix:` → patch, `feat:` → minor, `BREAKING CHANGE:` → major.
-- Binaries named `akama-<os>-<arch>`; build matrix only runs when semantic-release cuts a new release.
-- CI secrets use `OAUTH_GITHUB_*` / `OAUTH_GITLAB_*` prefix (GitHub reserves `GITHUB_`).
 
 ## Config File
 
-- Location: `~/.akama/config.yaml` (created by `akama init` or `entrypoint.sh` in Docker).
+- Location: `~/.akama/config.yaml` (created by `akama init`).
 - Auto-migration from old flat `anthropic_api_key`/`openai_api_key` fields to `api_keys` map on first load.
 - `expandHome()` runs on both `Load()` and `Save()` — paths become absolute after first save.
 - Written with `chmod 600`.
+- Keys: `telegram_token`, `api_keys`, `default_agent`, `default_model`, `agent_timeout_mins`, `workspace_dir`, `db_path`, `log_path`, `pid_path`, `admin_user_id`, `max_workspace_age_days`, `max_concurrent_jobs`, `quiet_hours_start`, `quiet_hours_end`, `poll_interval_mins`, `trigger_label`.
 
 ## Provider OAuth
 
