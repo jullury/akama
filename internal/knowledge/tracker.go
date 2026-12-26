@@ -35,7 +35,7 @@ func TrackUsage(ctx context.Context, db *sql.DB, jobID int64, knowledgePath stri
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO knowledge_usage (job_id, knowledge_file_path, similar_jobs_found, similar_job_ids, created_at)
-		VALUES ($1, $2, $3, $4, NOW())
+		VALUES (?, ?, ?, ?, datetime('now'))
 		ON CONFLICT (job_id) DO UPDATE SET
 			knowledge_file_path = EXCLUDED.knowledge_file_path,
 			similar_jobs_found = EXCLUDED.similar_jobs_found,
@@ -58,7 +58,7 @@ func MarkAgentReferenced(ctx context.Context, db *sql.DB, jobID int64) error {
 	_, err := db.ExecContext(ctx, `
 		UPDATE knowledge_usage 
 		SET agent_referenced = true 
-		WHERE job_id = $1
+		WHERE job_id = ?
 	`, jobID)
 
 	if err != nil {
@@ -130,12 +130,11 @@ func GetMostEffectiveSimilarJobs(ctx context.Context, db *sql.DB, limit int) ([]
 	rows, err := db.QueryContext(ctx, `
 		SELECT DISTINCT j.id
 		FROM jobs j
-		JOIN job_embeddings je ON je.job_id = j.id
 		WHERE j.status IN ('done', 'pr_created')
 		AND j.agent_output IS NOT NULL
 		AND j.agent_output != ''
 		ORDER BY j.updated_at DESC
-		LIMIT $1
+		LIMIT ?
 	`, limit)
 	if err != nil {
 		return nil, err

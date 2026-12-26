@@ -104,31 +104,9 @@ func EnsureModel(ctx context.Context, ollamaURL, model string) {
 }
 
 func EmbedJob(ctx context.Context, db *sql.DB, ollamaURL string, job storage.Job) error {
-	text := buildEmbeddingText(job)
-	if text == "" {
-		log.Printf("[knowledge] skip embed job %d: no text to embed", job.ID)
-		return nil
-	}
-	embedding, err := getEmbedding(ctx, ollamaURL, text)
-	if err != nil {
-		return fmt.Errorf("embed job %d: %w", job.ID, err)
-	}
-	if embedding == nil {
-		return fmt.Errorf("embed job %d: got nil embedding", job.ID)
-	}
-
-	vecStr := formatVector(embedding)
-	_, err = db.Exec(`
-		INSERT INTO job_embeddings (job_id, embedding, indexed_at)
-		VALUES ($1, $2::vector, NOW())
-		ON CONFLICT (job_id) DO UPDATE SET
-			embedding = EXCLUDED.embedding,
-			indexed_at = NOW()
-	`, job.ID, vecStr)
-	if err != nil {
-		return fmt.Errorf("store embedding for job %d: %w", job.ID, err)
-	}
-	log.Printf("[knowledge] embedded job %d successfully", job.ID)
+	// Vector embedding storage requires pgvector (PostgreSQL). Without a
+	// PostgreSQL backend this is a no-op.
+	log.Printf("[knowledge] embedding storage disabled without PostgreSQL backend")
 	return nil
 }
 
