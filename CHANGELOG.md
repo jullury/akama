@@ -1,3 +1,12 @@
+# [3.16.0](https://github.com/jullury/akama/compare/v3.15.0...v3.16.0) (2026-12-26)
+
+### Features
+
+* **daemon:** run daemon on host without Docker, manage via PID file ([68a3606](https://github.com/jullury/akama/commit/68a360608949621a23fa85147e40cd7332586922))
+* **knowledge:** disable vector search without PostgreSQL backend ([d56cea1](https://github.com/jullury/akama/commit/d56cea193ed1ddafbeadf1c988f52b065c337ef6))
+* **storage:** switch from PostgreSQL to SQLite, run on host without Docker ([e69f291](https://github.com/jullury/akama/commit/e69f29167b3ed2f6dd4ad1c34339dcfdcb348aa2))
+* **update:** remove Docker image path, native binary update only ([cc24858](https://github.com/jullury/akama/commit/cc24858dbf1a02318176a51bb0dc6b3885c3fd6d))
+
 # [3.15.0](https://github.com/jullury/akama/compare/v3.14.0...v3.15.0) (2026-12-26)
 
 
