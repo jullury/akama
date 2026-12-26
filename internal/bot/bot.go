@@ -101,6 +101,17 @@ func New(token string) (*Bot, error) {
 		log.Printf("warning: failed to set commands: %v", cmdErr)
 	}
 
+	// Validate OAuth client IDs are configured so /connect device flow works.
+	// Client secrets are optional; only the client ID is required.
+	if config.GitHubClientID == "" {
+		log.Printf("warning: GITHUB_CLIENT_ID is not set — GitHub /connect will fail. " +
+			"Set it via env or bake it in at build time (-ldflags -X ...GitHubClientID).")
+	}
+	if config.GitLabClientID == "" {
+		log.Printf("warning: GITLAB_CLIENT_ID is not set — GitLab /connect will fail. " +
+			"Set it via env or bake it in at build time (-ldflags -X ...GitLabClientID).")
+	}
+
 	return &Bot{API: api}, nil
 }
 
