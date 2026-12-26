@@ -19,12 +19,10 @@ type Config struct {
 	DefaultAgent     string            `yaml:"default_agent"`
 	DefaultModel     string            `yaml:"default_model"`
 	AgentTimeoutMins int               `yaml:"agent_timeout_mins"`
-	WorkspaceDir     string            `yaml:"workspace_dir"`
-	DBPath           string            `yaml:"db_path,omitempty"`
-	PostgresURL      string            `yaml:"postgres_url"`
-	PostgresPort     string            `yaml:"postgres_port"`
-	OllamaURL        string            `yaml:"ollama_url"`
-	LogPath          string            `yaml:"log_path"`
+	WorkspaceDir string            `yaml:"workspace_dir"`
+	DBPath       string            `yaml:"db_path,omitempty"`
+	OllamaURL    string            `yaml:"ollama_url"`
+	LogPath      string            `yaml:"log_path"`
 	PIDPath          string            `yaml:"pid_path"`
 	AdminUserID      int64             `yaml:"admin_user_id"`
 	MaxWorkspaceAgeDays  int            `yaml:"max_workspace_age_days"`
@@ -67,10 +65,9 @@ func DefaultConfig() *Config {
 		APIKeys:             make(map[string]string),
 		DefaultAgent:        "claude",
 		AgentTimeoutMins:    30,
-		WorkspaceDir:        "/workspaces",
-		PostgresURL:         "postgres://akama:akama@localhost:5432/akama",
+		WorkspaceDir:        "~/.akama/workspaces",
+		DBPath:              "~/.akama/akama.db",
 		OllamaURL:           "http://localhost:11434",
-		PostgresPort:        "5432",
 		LogPath:             "~/.akama/akama.log",
 		PIDPath:             "~/.akama/akama.pid",
 		MaxWorkspaceAgeDays: 7,
@@ -120,10 +117,6 @@ func Load(path string) (*Config, error) {
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, err
 		}
-	}
-
-	if cfg.DBPath != "" && cfg.PostgresURL == "" {
-		fmt.Fprintf(os.Stderr, "WARNING: config has db_path but no postgres_url. Run 'akama migrate' to migrate from SQLite to PostgreSQL.\n")
 	}
 
 	cfg.expandHome()

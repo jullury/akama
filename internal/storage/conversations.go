@@ -14,7 +14,7 @@ type Conversation struct {
 }
 
 func GetConversation(db *sql.DB, chatID int64, platform string) (*Conversation, error) {
-	row := db.QueryRow(`SELECT chat_id, platform, state, data FROM conversations WHERE chat_id = $1 AND platform = $2`,
+	row := db.QueryRow(`SELECT chat_id, platform, state, data FROM conversations WHERE chat_id = ? AND platform = ?`,
 		chatID, platform)
 	var dataStr string
 	c := &Conversation{}
@@ -35,8 +35,8 @@ func SetConversationState(db *sql.DB, chatID int64, platform, state string, data
 	if err != nil {
 		return fmt.Errorf("marshal data: %w", err)
 	}
-	_, err = db.Exec(`INSERT INTO conversations (chat_id, platform, state, data) VALUES ($1, $2, $3, $4)
-		ON CONFLICT(chat_id, platform) DO UPDATE SET state = EXCLUDED.state, data = EXCLUDED.data, updated_at = NOW()`,
+	_, err = db.Exec(`INSERT INTO conversations (chat_id, platform, state, data) VALUES (?, ?, ?, ?)
+		ON CONFLICT(chat_id, platform) DO UPDATE SET state = EXCLUDED.state, data = EXCLUDED.data, updated_at = datetime('now')`,
 		chatID, platform, state, string(dataBytes))
 	return err
 }

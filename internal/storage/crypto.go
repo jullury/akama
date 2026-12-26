@@ -86,7 +86,7 @@ func MigrateTokenEncryption(db *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("encrypt connection token id=%d: %w", id, err)
 		}
-		if _, err := tx.Exec(`UPDATE connections SET git_token = $1 WHERE id = $2`, enc, id); err != nil {
+		if _, err := tx.Exec(`UPDATE connections SET git_token = ? WHERE id = ?`, enc, id); err != nil {
 			return err
 		}
 	}
@@ -114,7 +114,7 @@ func MigrateTokenEncryption(db *sql.DB) error {
 		if err != nil {
 			return fmt.Errorf("encrypt job token id=%d: %w", id, err)
 		}
-		if _, err := tx.Exec(`UPDATE jobs SET git_token = $1 WHERE id = $2`, enc, id); err != nil {
+		if _, err := tx.Exec(`UPDATE jobs SET git_token = ? WHERE id = ?`, enc, id); err != nil {
 			return err
 		}
 	}
