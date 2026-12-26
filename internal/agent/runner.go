@@ -21,6 +21,12 @@ type Config struct {
 	// WorkspaceBaseDir is the directory under which temporary plan workspaces
 	// are created inside the daemon container.
 	WorkspaceBaseDir string
+	// OpenCodeProviders maps OpenCode environment variable names (e.g.
+	// "GOOGLE_API_KEY", "OPENROUTER_API_KEY") to API key values. These are
+	// set as environment variables when spawning the OpenCode process so
+	// custom providers (Google, NVIDIA, Moonshot, OpenRouter, etc.) are
+	// recognized and their models can be used.
+	OpenCodeProviders map[string]string
 }
 
 // AgentRunner defines the interface for executing a provider command.

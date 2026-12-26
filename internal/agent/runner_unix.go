@@ -65,6 +65,11 @@ func agentCmd(ctx context.Context, bin string, args []string, workspacePath stri
 			cmd.Env = append(cmd.Env, pair.env+"="+v)
 		}
 	}
+	for env, v := range cfg.OpenCodeProviders {
+		if v != "" {
+			cmd.Env = append(cmd.Env, env+"="+v)
+		}
+	}
 	return cmd
 }
 
