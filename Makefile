@@ -1,13 +1,5 @@
-# Build configuration from .env file
+# Build configuration
 # Usage: make build
-
-.PHONY: setup build build-daemon clean start dist release
-
-# Load .env file if it exists
-ifneq (,$(wildcard .env))
-    include .env
-    export $(shell sed 's/=.*//' .env)
-endif
 
 VERSION ?= $(shell git describe --tags --always --abbrev=0 2>/dev/null || echo "dev")
 BUILD_TIME ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -34,17 +26,7 @@ build:
 	-o akama .
 	@echo "Build complete: ./akama (version: $(VERSION))"
 
-# build-daemon: in-container daemon binary
-build-daemon:
-	@echo "Building akama-daemon (in-container binary)..."
-	CGO_ENABLED=0 go build -ldflags "-s -w \
-	-X github.com/jullury/akama/internal/config.Version=$(VERSION) \
-	-X github.com/jullury/akama/internal/config.BuildTime=$(BUILD_TIME) \
-	-X github.com/jullury/akama/internal/config.BuildPlatform=$(BUILD_PLATFORM)" \
-	-o akama-daemon ./cmd/akama-daemon
-	@echo "Build complete: ./akama-daemon (version: $(VERSION))"
-
-# start: build both and start
+# start: build and start the daemon
 start: build
 	@echo "Stopping any running akama instance..."
 	@./akama stop 2>/dev/null || true
@@ -74,28 +56,6 @@ dist:
 release:
 	@echo "Release is now handled by semantic-release on push to main."
 	@echo "Ensure your commits follow conventional commits: https://www.conventionalcommits.org/"
-
-docker-build:
-	@echo "Building akama-daemon Docker image..."
-	@if [ ! -f .env ]; then echo ".env not found — OAuth creds required"; exit 1; fi
-	@docker build \
-		--secret id=github_client_id,env=GITHUB_CLIENT_ID \
-		--secret id=github_client_secret,env=GITHUB_CLIENT_SECRET \
-		--secret id=gitlab_client_id,env=GITLAB_CLIENT_ID \
-		--secret id=gitlab_client_secret,env=GITLAB_CLIENT_SECRET \
-		--build-arg VERSION=$(VERSION) \
-		--build-arg BUILD_TIME=$(BUILD_TIME) \
-		--build-arg BUILD_PLATFORM=$(BUILD_PLATFORM) \
-		-t ghcr.io/jullury/akama-daemon:latest \
-		-t ghcr.io/jullury/akama-daemon:$(VERSION) \
-		.
-	@echo "Image built: ghcr.io/jullury/akama-daemon:$(VERSION)"
-
-docker-push:
-	@echo "Pushing akama-daemon to ghcr.io..."
-	@docker push ghcr.io/jullury/akama-daemon:latest
-	@docker push ghcr.io/jullury/akama-daemon:$(VERSION)
-	@echo "Pushed: ghcr.io/jullury/akama-daemon:$(VERSION)"
 
 # clean: remove all built artifacts
 clean:
