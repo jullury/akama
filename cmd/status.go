@@ -1,19 +1,20 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/jullury/akama/internal/config"
-	docker "github.com/jullury/akama/internal/docker"
+	"github.com/jullury/akama/internal/daemon"
 	"github.com/jullury/akama/internal/storage"
 	"github.com/spf13/cobra"
 )
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "Show daemon, database, and job status",
+	Short: "Show daemon and job status",
 	Run:   runStatus,
 }
 
@@ -28,37 +29,41 @@ func runStatus(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	dcli, err := docker.NewClient()
+	running := daemon.IsRunning(cfg.PIDPath)
+	fmt.Printf("daemon:    %s\n", boolStr(running))
+
+	dbPath := expandPath(cfg.DBPath)
+	db, err := storage.OpenNoMigrate(dbPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Connect to Docker: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(os.Stderr, "Open DB: %v\n", err)
+		return
 	}
+	defer db.Close()
 
-	ctx := context.Background()
-
-	daemonStatus, _ := docker.ContainerStatus(ctx, dcli, docker.DaemonContainer)
-	postgresStatus, _ := docker.ContainerStatus(ctx, dcli, docker.PostgresContainer)
-	ollamaStatus, _ := docker.ContainerStatus(ctx, dcli, docker.OllamaContainer)
-
-	fmt.Printf("daemon:    %s\n", daemonStatus)
-	fmt.Printf("postgres:  %s\n", postgresStatus)
-	fmt.Printf("ollama:    %s\n", ollamaStatus)
-
-	if daemonStatus == "running" {
-		db, err := storage.OpenNoMigrate(cfg.PostgresURL)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Open DB: %v\n", err)
-			return
-		}
-		defer db.Close()
-
-		count, err := storage.CountActiveJobs(db)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Count jobs: %v\n", err)
-			return
-		}
-		fmt.Printf("active jobs: %d\n", count)
-	} else {
-		fmt.Println("active jobs: 0 (daemon not running)")
+	count, err := storage.CountActiveJobs(db)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Count jobs: %v\n", err)
+		return
 	}
+	fmt.Printf("active jobs: %d\n", count)
+	if !running {
+		fmt.Println("daemon is not running")
+	}
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "running"
+	}
+	return "stopped"
+}
+
+func expandPath(p string) string {
+	if strings.HasPrefix(p, "~/") {
+		home, _ := os.UserHomeDir()
+		if home != "" {
+			return filepath.Join(home, p[2:])
+		}
+	}
+	return p
 }
