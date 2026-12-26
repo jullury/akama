@@ -24,14 +24,35 @@ import (
 
 const modelsPerPage = 8
 
-func buildModelKeyboard(agentName string, page int, cfg *agent.Config) (tgbotapi.InlineKeyboardMarkup, string) {
-	models := agent.FetchModels(agentName, cfg)
-	total := len(models)
-	start := page * modelsPerPage
-	if start >= total {
-		start = 0
-		page = 0
+// modelListCache holds the fetched model list per chat+agent so pagination
+// stays consistent across page navigations. FetchModels re-launches
+// `opencode models` on every call and can return a different total each
+// time (or fail intermittently), which made the picker appear stuck on a
+// page whose "Next" button no longer matched the actual list length.
+var modelListCache = make(map[string][]string)
+
+func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Config) (tgbotapi.InlineKeyboardMarkup, string) {
+	key := fmt.Sprintf("%d:%s", chatID, agentName)
+	models, ok := modelListCache[key]
+	if !ok {
+		models = agent.FetchModels(agentName, cfg)
+		modelListCache[key] = models
 	}
+	total := len(models)
+	if total == 0 {
+		return tgbotapi.NewInlineKeyboardMarkup(), fmt.Sprintf("No models available for %s.", agentName)
+	}
+
+	// Clamp page to a valid range so navigation can never run off the end
+	// of the list and silently reset back to page 1.
+	maxPage := (total + modelsPerPage - 1) / modelsPerPage - 1
+	if page < 0 {
+		page = 0
+	} else if page > maxPage {
+		page = maxPage
+	}
+
+	start := page * modelsPerPage
 	end := start + modelsPerPage
 	if end > total {
 		end = total
@@ -62,6 +83,12 @@ func buildModelKeyboard(agentName string, page int, cfg *agent.Config) (tgbotapi
 
 	title := fmt.Sprintf("Select %s model (page %d/%d):", agentName, page+1, (total+modelsPerPage-1)/modelsPerPage)
 	return tgbotapi.NewInlineKeyboardMarkup(rows...), title
+}
+
+// clearModelListCache drops any cached model list for a chat+agent so the
+// next picker open re-fetches the current list (e.g. after a model is set).
+func clearModelListCache(chatID int64, agentName string) {
+	delete(modelListCache, fmt.Sprintf("%d:%s", chatID, agentName))
 }
 
 func (b *Bot) handleQuickFix(chatID int64) {

@@ -410,7 +410,7 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		}
 		cfg.Agent = "claude"
 		storage.SetUserConfig(b.JobsDB, cfg)
-		keyboard, title := buildModelKeyboard("claude", 0, b.agentConfig(chatID))
+		keyboard, title := buildModelKeyboard(chatID, "claude", 0, b.agentConfig(chatID))
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
@@ -421,7 +421,7 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		}
 		cfg.Agent = "opencode"
 		storage.SetUserConfig(b.JobsDB, cfg)
-		keyboard, title := buildModelKeyboard("opencode", 0, b.agentConfig(chatID))
+		keyboard, title := buildModelKeyboard(chatID, "opencode", 0, b.agentConfig(chatID))
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
@@ -624,10 +624,19 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 				agentName := parts[0]
 				var page int
 				fmt.Sscanf(parts[1], "%d", &page)
-				keyboard, title := buildModelKeyboard(agentName, page, b.agentConfig(chatID))
-				msg := tgbotapi.NewMessage(chatID, title)
-				msg.ReplyMarkup = keyboard
-				b.API.Send(msg)
+				cfg := b.agentConfig(chatID)
+				keyboard, title := buildModelKeyboard(chatID, agentName, page, cfg)
+				// Edit the existing message in place so the picker isn't
+				// stranded on the old page if a new send fails and the chat
+				// isn't cluttered with a new message per page.
+				editMsg := tgbotapi.NewEditMessageText(chatID, query.Message.MessageID, title)
+				editMsg.ReplyMarkup = &keyboard
+				if _, err := b.API.Send(editMsg); err != nil {
+					log.Printf("edit model picker: %v", err)
+					msg := tgbotapi.NewMessage(chatID, title)
+					msg.ReplyMarkup = keyboard
+					b.API.Send(msg)
+				}
 			}
 			return
 		}
@@ -641,6 +650,8 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 				log.Printf("set user config: %v", err)
 				b.send(chatID, "Failed to save model.")
 			} else {
+				clearModelListCache(chatID, "claude")
+				clearModelListCache(chatID, "opencode")
 				b.send(chatID, fmt.Sprintf("AI model set to: %s", model))
 			}
 			return
