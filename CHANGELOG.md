@@ -1,3 +1,9 @@
+## [3.19.1](https://github.com/jullury/akama/compare/v3.19.0...v3.19.1) (2026-12-26)
+
+### Bug Fixes
+
+* pass OpenCode provider keys when listing models ([93b496a](https://github.com/jullury/akama/commit/93b496accce9605bbc802f91ba9b2ae1108a61d7))
+
 # [3.19.0](https://github.com/jullury/akama/compare/v3.18.0...v3.19.0) (2026-12-26)
 
 ### Bug Fixes
