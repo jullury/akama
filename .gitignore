@@ -2,6 +2,8 @@
 ssh
 akama
 akama-linux-*
+~/.akama/
+config.yaml
 .git-askpass
 .akama-prompt.txt
 node_modules
