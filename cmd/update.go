@@ -106,6 +106,10 @@ func runUpdate(cmd *cobra.Command, args []string) {
 				}
 			}
 		}
+		if daemon.IsProcessAlive(pid) {
+			fmt.Fprintln(os.Stderr, "daemon did not stop in time — aborting update")
+			os.Exit(1)
+		}
 	}
 
 	fmt.Println("Starting daemon...")
