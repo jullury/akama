@@ -102,6 +102,15 @@ func CancelJob(jobID int64) bool {
 // runProfileWithHeartbeat runs a single profile phase while emitting a periodic
 // "still working" notification so long-running phases don't look stuck.
 func runProfileWithHeartbeat(ctx context.Context, bot *tgbotapi.BotAPI, chatID int64, providerName string, prof agent.Profile, agentName, model, workspacePath, prompt string, cfg *agent.Config) (string, error) {
+	// Appliquer le timeout agent configuré (agent_timeout_mins) à l'exécution
+	// du profil, afin qu'un agent bloqué ne occupe pas un slot de sémaphore
+	// indéfiniment. Le contexte est déjà cancellable (job/shutdown) ; on y
+	// ajoute une échéance absolue quand TimeoutMins est renseigné.
+	if cfg != nil && cfg.TimeoutMins > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(cfg.TimeoutMins)*time.Minute)
+		defer cancel()
+	}
 	heartbeatStop := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(2 * time.Minute)
