@@ -1,3 +1,16 @@
+# [3.19.0](https://github.com/jullury/akama/compare/v3.18.0...v3.19.0) (2026-12-26)
+
+### Bug Fixes
+
+* **ci:** use node 24 in release workflow ([4cd397e](https://github.com/jullury/akama/commit/4cd397eb5bd773c376d8556c7edcbcc57626e4f2))
+
+### Features
+
+* add uninstall command ([987975f](https://github.com/jullury/akama/commit/987975fb9318d20924b793df7e2c901c0467f907))
+* **agent:** pass OpenCode provider env vars to agent process ([9df6140](https://github.com/jullury/akama/commit/9df614034106b848c282c147eb21334620070d96))
+* **storage:** add OpenCode provider credentials table ([e45083d](https://github.com/jullury/akama/commit/e45083d73d09b6ba3a44f55818601aee2e010289))
+* **telegram:** manage OpenCode providers from /config ([b49bccd](https://github.com/jullury/akama/commit/b49bccda89a91a8fdf3ad41588d2bca9f559448f))
+
 # [3.18.0](https://github.com/jullury/akama/compare/v3.17.0...v3.18.0) (2026-12-26)
 
 ### Features
