@@ -1,3 +1,9 @@
+# [3.18.0](https://github.com/jullury/akama/compare/v3.17.0...v3.18.0) (2026-12-26)
+
+### Features
+
+* **bot:** validate OAuth client IDs at startup ([8dc637a](https://github.com/jullury/akama/commit/8dc637ac7e4d608b05e684046a7a3dba93b9eb69))
+
 # [3.17.0](https://github.com/jullury/akama/compare/v3.16.0...v3.17.0) (2026-12-26)
 
 ### Features
