@@ -410,7 +410,7 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		}
 		cfg.Agent = "claude"
 		storage.SetUserConfig(b.JobsDB, cfg)
-		keyboard, title := buildModelKeyboard("claude", 0, b.Config.APIKeys)
+		keyboard, title := buildModelKeyboard("claude", 0, b.agentConfig(chatID))
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
@@ -421,7 +421,7 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		}
 		cfg.Agent = "opencode"
 		storage.SetUserConfig(b.JobsDB, cfg)
-		keyboard, title := buildModelKeyboard("opencode", 0, b.Config.APIKeys)
+		keyboard, title := buildModelKeyboard("opencode", 0, b.agentConfig(chatID))
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
@@ -624,7 +624,7 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 				agentName := parts[0]
 				var page int
 				fmt.Sscanf(parts[1], "%d", &page)
-				keyboard, title := buildModelKeyboard(agentName, page, b.Config.APIKeys)
+				keyboard, title := buildModelKeyboard(agentName, page, b.agentConfig(chatID))
 				msg := tgbotapi.NewMessage(chatID, title)
 				msg.ReplyMarkup = keyboard
 				b.API.Send(msg)
@@ -2436,6 +2436,23 @@ func (b *Bot) processMultiIssue(chatID int64, issueURL string, repos []map[strin
 func (b *Bot) send(chatID int64, text string) {
 	if _, err := b.API.Send(tgbotapi.NewMessage(chatID, text)); err != nil {
 		log.Printf("send to %d: %v", chatID, err)
+	}
+}
+
+// agentConfig builds an agent.Config for the given chat, combining the global
+// API keys with the chat's saved OpenCode provider credentials. This is used
+// when listing available models so that opencode models sees all configured
+// providers (and thus all their models).
+func (b *Bot) agentConfig(chatID int64) *agent.Config {
+	opencodeEnv, err := storage.GetOpenCodeEnvVars(b.JobsDB)
+	if err != nil {
+		log.Printf("load opencode env vars: %v", err)
+		opencodeEnv = nil
+	}
+	return &agent.Config{
+		APIKeys:           b.Config.APIKeys,
+		TimeoutMins:       b.Config.AgentTimeoutMins,
+		OpenCodeProviders: opencodeEnv,
 	}
 }
 

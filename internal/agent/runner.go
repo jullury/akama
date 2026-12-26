@@ -33,7 +33,7 @@ type Config struct {
 type AgentRunner interface {
 	Name() string
 	Run(ctx context.Context, model, workspacePath, promptPath string, cfg *Config) (string, error)
-	FetchModels(apiKeys map[string]string) []string
+	FetchModels(cfg *Config) []string
 	ParseOutput(output string) string
 }
 
@@ -131,8 +131,11 @@ func (r *claudeRunner) RunDetached(ctx context.Context, model, workspacePath, pr
 	return stdout.String() + stderr.String(), nil
 }
 
-func (r *claudeRunner) FetchModels(apiKeys map[string]string) []string {
-	key := apiKeys["anthropic"]
+func (r *claudeRunner) FetchModels(cfg *Config) []string {
+	key := ""
+	if cfg != nil {
+		key = cfg.APIKeys["anthropic"]
+	}
 	if key == "" {
 		return []string{"claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-7"}
 	}
@@ -225,12 +228,18 @@ func (r *opencodeRunner) RunDetached(ctx context.Context, model, workspacePath, 
 	return out, nil
 }
 
-func (r *opencodeRunner) FetchModels(_ map[string]string) []string {
-	cmd := exec.Command("opencode", "models")
-	cmd.Env = []string{
+func (r *opencodeRunner) FetchModels(cfg *Config) []string {
+	env := []string{
 		"HOME=/home/worker",
 		"PATH=/home/worker/.opencode/bin:/home/worker/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 	}
+	for envKey, v := range cfg.OpenCodeProviders {
+		if v != "" {
+			env = append(env, envKey+"="+v)
+		}
+	}
+	cmd := exec.Command("opencode", "models")
+	cmd.Env = env
 	dropPrivileges(cmd)
 	out, err := cmd.Output()
 	if err == nil {
@@ -527,13 +536,14 @@ func slugify(s string) string {
 }
 
 // FetchModels returns the available models for the given agent by querying the
-// provider's API directly using the supplied API keys.
-func FetchModels(agentName string, apiKeys map[string]string) []string {
+// provider's API directly using the supplied configuration (API keys and
+// OpenCode provider env vars).
+func FetchModels(agentName string, cfg *Config) []string {
 	r := Get(agentName)
 	if r == nil {
 		return nil
 	}
-	return r.FetchModels(apiKeys)
+	return r.FetchModels(cfg)
 }
 
 func parseModelLines(output string) []string {
