@@ -64,12 +64,25 @@ func runUpdate(cmd *cobra.Command, args []string) {
 
 	fmt.Printf("New version available: %s\n", latest)
 
+	exePath, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "get executable path: %v\n", err)
+		os.Exit(1)
+	}
+
 	fmt.Println("Downloading and installing...")
-	if err := downloadUpdate(); err != nil {
+	finalPath, err := downloadUpdate(exePath)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Update failed: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Println("Update installed successfully")
+
+	if finalPath != exePath {
+		fmt.Printf("Note: %s is not writable without elevation.\n", filepath.Dir(exePath))
+		fmt.Printf("Updated binary installed to: %s\n", finalPath)
+		fmt.Printf("Run it directly or add %s to your PATH.\n", filepath.Dir(finalPath))
+	}
 
 	pid, _ := daemon.ReadPID(cfg.PIDPath)
 	if daemon.IsProcessAlive(pid) {
@@ -96,8 +109,14 @@ func runUpdate(cmd *cobra.Command, args []string) {
 	}
 
 	fmt.Println("Starting daemon...")
-	if _, err := daemon.ForkDaemon(); err != nil {
-		fmt.Fprintf(os.Stderr, "Start daemon: %v\n", err)
+	var forkErr error
+	if finalPath == exePath {
+		_, forkErr = daemon.ForkDaemon()
+	} else {
+		forkErr = startDetachedDaemon(finalPath)
+	}
+	if forkErr != nil {
+		fmt.Fprintf(os.Stderr, "Start daemon: %v\n", forkErr)
 		os.Exit(1)
 	}
 
@@ -158,7 +177,7 @@ func isNewerVersionStr(latest, current string) bool {
 	return len(latestParts) > len(currentParts)
 }
 
-func downloadUpdate() error {
+func downloadUpdate(exePath string) (string, error) {
 	goos := runtime.GOOS
 	arch := runtime.GOARCH
 
@@ -167,47 +186,88 @@ func downloadUpdate() error {
 
 	resp, err := http.Get(url)
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return "", fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download failed: %d", resp.StatusCode)
-	}
-
-	exePath, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("get executable path: %w", err)
+		return "", fmt.Errorf("download failed: %d", resp.StatusCode)
 	}
 
 	tmpPath := filepath.Join(os.TempDir(), "akama-update")
 	out, err := os.Create(tmpPath)
 	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
+		return "", fmt.Errorf("create temp file: %w", err)
 	}
 	defer out.Close()
 
 	if _, err := io.Copy(out, resp.Body); err != nil {
-		return fmt.Errorf("write file: %w", err)
+		return "", fmt.Errorf("write file: %w", err)
 	}
 	out.Close()
 
 	if err := os.Chmod(tmpPath, 0755); err != nil {
-		return fmt.Errorf("chmod: %w", err)
+		return "", fmt.Errorf("chmod: %w", err)
 	}
 
 	installDir := filepath.Dir(exePath)
-	if err := checkWriteAccess(installDir); err != nil {
-		return fmt.Errorf("cannot write to %s: %w", installDir, err)
+	if err := checkWriteAccess(installDir); err == nil {
+		// Writable in place: replace the running binary directly.
+		if err := os.Rename(tmpPath, exePath); err != nil {
+			if mvErr := exec.Command("mv", tmpPath, exePath).Run(); mvErr != nil {
+				return "", fmt.Errorf("replace binary: %w", err)
+			}
+		}
+		return exePath, nil
 	}
 
-	if err := os.Rename(tmpPath, exePath); err != nil {
-		cmd := exec.Command("mv", tmpPath, exePath)
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("replace binary: %w", err)
+	// Not writable without elevation (e.g. /usr/local/bin owned by root). Fall
+	// back to a user-writable directory so updating never requires sudo or
+	// admin privileges. Works on Linux, macOS and Windows.
+	userBin := userBinDir()
+	if err := os.MkdirAll(userBin, 0755); err != nil {
+		return "", fmt.Errorf("cannot write to %s and cannot create %s: %w", installDir, userBin, err)
+	}
+	finalPath := filepath.Join(userBin, filepath.Base(exePath))
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		if mvErr := exec.Command("mv", tmpPath, finalPath).Run(); mvErr != nil {
+			return "", fmt.Errorf("replace binary: %w", err)
 		}
 	}
+	return finalPath, nil
+}
 
+// userBinDir returns a user-writable directory for executables, without
+// requiring sudo or admin privileges:
+//   - Windows: %LOCALAPPDATA%\akama
+//   - Linux/macOS: ~/.local/bin
+func userBinDir() string {
+	if runtime.GOOS == "windows" {
+		if v := os.Getenv("LOCALAPPDATA"); v != "" {
+			return filepath.Join(v, "akama")
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, ".local", "bin")
+	}
+	return ""
+}
+
+// startDetachedDaemon forks `path start --daemon` as a detached session-leader
+// process (mirroring daemon.ForkDaemon) but starting from `path` instead of
+// os.Args[0], so a binary installed to a fallback location can still run.
+func startDetachedDaemon(path string) error {
+	cmd := exec.Command(path, "start", "--daemon")
+	cmd.Env = os.Environ()
+	cmd.Stdin = nil
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+	if runtime.GOOS != "windows" {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start daemon: %w", err)
+	}
 	return nil
 }
 

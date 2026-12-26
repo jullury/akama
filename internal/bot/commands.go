@@ -778,7 +778,8 @@ func (b *Bot) handleUpdateCommand(chatID int64) {
 func (b *Bot) handleUpdateConfirm(chatID int64) {
 	b.send(chatID, "Downloading and installing update...")
 
-	if err := b.downloadUpdate(); err != nil {
+	finalPath, err := b.downloadUpdate()
+	if err != nil {
 		b.send(chatID, fmt.Sprintf("Update failed: %v", err))
 		return
 	}
@@ -787,6 +788,10 @@ func (b *Bot) handleUpdateConfirm(chatID int64) {
 	if err != nil {
 		b.send(chatID, fmt.Sprintf("Could not determine binary path: %v", err))
 		return
+	}
+
+	if finalPath != exePath {
+		b.send(chatID, fmt.Sprintf("Note: %s is not writable without elevation.\nUpdated binary installed to: %s\nRun it directly or add %s to your PATH.", filepath.Dir(exePath), finalPath, filepath.Dir(finalPath)))
 	}
 
 	if os.Getpid() == 1 {
@@ -799,7 +804,7 @@ func (b *Bot) handleUpdateConfirm(chatID int64) {
 		}
 	} else {
 		b.send(chatID, "Update installed. Restarting now...")
-		if err := spawnDetachedRestart(exePath); err != nil {
+		if err := spawnDetachedRestart(finalPath); err != nil {
 			b.send(chatID, fmt.Sprintf("Failed to schedule restart: %v", err))
 			return
 		}
@@ -904,7 +909,7 @@ func (b *Bot) handleRestartConfirm(chatID int64) {
 	signalSelf()
 }
 
-func (b *Bot) downloadUpdate() error {
+func (b *Bot) downloadUpdate() (string, error) {
 	goos := runtime.GOOS
 	arch := runtime.GOARCH
 
@@ -913,33 +918,33 @@ func (b *Bot) downloadUpdate() error {
 
 	resp, err := http.Get(url)
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return "", fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("download failed: %d", resp.StatusCode)
+		return "", fmt.Errorf("download failed: %d", resp.StatusCode)
 	}
 
 	exePath, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("get executable path: %w", err)
+		return "", fmt.Errorf("get executable path: %w", err)
 	}
 
 	tmpPath := filepath.Join(os.TempDir(), "akama-update")
 	out, err := os.Create(tmpPath)
 	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
+		return "", fmt.Errorf("create temp file: %w", err)
 	}
 	defer out.Close()
 
 	if _, err := io.Copy(out, resp.Body); err != nil {
-		return fmt.Errorf("write file: %w", err)
+		return "", fmt.Errorf("write file: %w", err)
 	}
 	out.Close()
 
 	if err := os.Chmod(tmpPath, 0755); err != nil {
-		return fmt.Errorf("chmod: %w", err)
+		return "", fmt.Errorf("chmod: %w", err)
 	}
 
 	if goos == "windows" {
@@ -947,18 +952,45 @@ func (b *Bot) downloadUpdate() error {
 	}
 
 	installDir := filepath.Dir(exePath)
-	if err := checkWriteAccess(installDir); err != nil {
-		return fmt.Errorf("cannot write to %s: %w", installDir, err)
+	if err := checkWriteAccess(installDir); err == nil {
+		if err := os.Rename(tmpPath, exePath); err != nil {
+			if mvErr := exec.Command("mv", tmpPath, exePath).Run(); mvErr != nil {
+				return "", fmt.Errorf("replace binary: %w", err)
+			}
+		}
+		return exePath, nil
 	}
 
-	if err := os.Rename(tmpPath, exePath); err != nil {
-		cmd := exec.Command("mv", tmpPath, exePath)
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("replace binary: %w", err)
+	// Not writable without elevation (e.g. /usr/local/bin owned by root). Fall
+	// back to a user-writable directory so updating never requires sudo or
+	// admin privileges. Works on Linux, macOS and Windows.
+	userBin := userBinDir()
+	if err := os.MkdirAll(userBin, 0755); err != nil {
+		return "", fmt.Errorf("cannot write to %s and cannot create %s: %w", installDir, userBin, err)
+	}
+	finalPath := filepath.Join(userBin, filepath.Base(exePath))
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		if mvErr := exec.Command("mv", tmpPath, finalPath).Run(); mvErr != nil {
+			return "", fmt.Errorf("replace binary: %w", err)
 		}
 	}
+	return finalPath, nil
+}
 
-	return nil
+// userBinDir returns a user-writable directory for executables, without
+// requiring sudo or admin privileges:
+//   - Windows: %LOCALAPPDATA%\akama
+//   - Linux/macOS: ~/.local/bin
+func userBinDir() string {
+	if runtime.GOOS == "windows" {
+		if v := os.Getenv("LOCALAPPDATA"); v != "" {
+			return filepath.Join(v, "akama")
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, ".local", "bin")
+	}
+	return ""
 }
 
 func checkWriteAccess(dir string) error {
