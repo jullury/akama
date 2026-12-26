@@ -114,6 +114,15 @@ func Migrate(db *sql.DB) error {
 		value TEXT NOT NULL DEFAULT ''
 	);
 
+	CREATE TABLE IF NOT EXISTS opencode_providers (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		provider  TEXT NOT NULL DEFAULT '',
+		api_key   TEXT NOT NULL DEFAULT '',
+		base_url  TEXT NOT NULL DEFAULT '',
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(provider)
+	);
+
 	CREATE TABLE IF NOT EXISTS knowledge_usage (
 		id                 INTEGER PRIMARY KEY AUTOINCREMENT,
 		job_id             INTEGER UNIQUE,
