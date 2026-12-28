@@ -7,6 +7,7 @@ config.yaml
 .git-askpass
 .akama-prompt.txt
 node_modules
+package-lock.json
 .dockerignore
 .mise/
 graphify-out/
