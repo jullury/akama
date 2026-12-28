@@ -168,6 +168,10 @@ func RunGrouped(ctx context.Context, groupID string, jobIDs []int64) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		if sem != nil {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+		}
 		for _, jobID := range jobIDs {
 			deregisterCancel(jobID)
 		}
@@ -317,6 +321,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 			}
 		}
 	}
+	defer func() { if knowledgePath != "" { os.Remove(knowledgePath) } }()
 
 	// Run pre-implementation agent profiles (spec, plan, task, analyze).
 	// Resumable: skip phases already present in profile_outputs.
@@ -339,6 +344,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 	}
 
 	var promptPath string
+	defer os.Remove(promptPath)
 	var rawOutput string
 	agentText := profileOutputs[string(agent.ProfileImplement)]
 
@@ -1046,6 +1052,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 			knowledge.TrackUsage(ctx, pkgDB, jobID, knowledgePath, similarJobIDs)
 		}
 	}
+	defer func() { if knowledgePath != "" { os.Remove(knowledgePath) } }()
 
 	// Run pre-implementation agent profiles (spec, plan, task, analyze).
 	// Resumable: if profile_outputs already contains completed phases (e.g. after
@@ -1061,6 +1068,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	}
 
 	var promptPath string
+	defer os.Remove(promptPath)
 	var rawOutput string
 	agentText := profileOutputs[string(agent.ProfileImplement)]
 
@@ -1227,12 +1235,12 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 		implementPrompt := agent.ProfilePrompt(agent.ProfileImplement, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs) + "\n" + basePrompt
 		var err error
 		promptPath, err = agent.WritePrompt(workspacePath, j.Agent, implementPrompt) // reuse promptPath
-		_ = promptPath
 		if err != nil {
 			metrics.Global.Failed.Add(1)
 			failJob(jobsDB, bot, j, fmt.Sprintf("write prompt: %v", err), workspacePath)
 			return
 		}
+		defer os.Remove(promptPath)
 
 		heartbeatStop := make(chan struct{})
 		var agentProc *os.Process
@@ -1358,6 +1366,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 			failJob(jobsDB, bot, j, fmt.Sprintf("write prompt: %v", err), workspacePath)
 			return
 		}
+		defer func(p string) { os.Remove(p) }(promptPath2)
 
 		heartbeatStop := make(chan struct{})
 		var agentProc *os.Process
