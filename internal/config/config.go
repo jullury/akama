@@ -31,6 +31,10 @@ type Config struct {
 	QuietHoursEnd    int                `yaml:"quiet_hours_end"`
 	PollIntervalMins int                `yaml:"poll_interval_mins"`
 	TriggerLabel     string             `yaml:"trigger_label"`
+	AutoConfirmPlan        bool   `yaml:"auto_confirm_plan"`
+	AutoResolveQuestions   bool   `yaml:"auto_resolve_questions"`
+	QAMaxFixIterations     int    `yaml:"qa_max_fix_iterations"`
+	JobTimeoutMins         int    `yaml:"job_timeout_mins"`
 }
 
 func (c *Config) GetAPIKey(provider string) string {
@@ -74,6 +78,10 @@ func DefaultConfig() *Config {
 		MaxConcurrentJobs:   5,
 		PollIntervalMins:    0,
 		TriggerLabel:        "akama",
+		AutoConfirmPlan:     true,
+		AutoResolveQuestions: true,
+		QAMaxFixIterations:   5,
+		JobTimeoutMins:       120,
 	}
 }
 

@@ -28,6 +28,18 @@ type Config struct {
 	// custom providers (Google, NVIDIA, Moonshot, OpenRouter, etc.) are
 	// recognized and their models can be used.
 	OpenCodeProviders map[string]string
+	// AutoConfirmPlan skips the human plan-review gate and proceeds
+	// automatically to implementation once a valid plan exists.
+	AutoConfirmPlan bool
+	// AutoResolveQuestions attempts to answer clarification questions
+	// automatically (from codebase context) instead of pausing for user input.
+	AutoResolveQuestions bool
+	// QAMaxFixIterations is the maximum number of implement->converge->QA
+	// iterations attempted when QA reports a blocking defect.
+	QAMaxFixIterations int
+	// JobTimeoutMins is the global per-job execution timeout. Jobs exceeding
+	// it are cancelled and failed (to be retried by the user).
+	JobTimeoutMins int
 }
 
 // AgentRunner defines the interface for executing a provider command.

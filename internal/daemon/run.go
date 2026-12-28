@@ -153,6 +153,10 @@ func Run(cfgPath string) {
 		TimeoutMins:       cfg.AgentTimeoutMins,
 		WorkspaceBaseDir:  cfg.WorkspaceDir,
 		OpenCodeProviders: opencodeEnv,
+		AutoConfirmPlan:        cfg.AutoConfirmPlan,
+		AutoResolveQuestions:   cfg.AutoResolveQuestions,
+		QAMaxFixIterations:     cfg.QAMaxFixIterations,
+		JobTimeoutMins:         cfg.JobTimeoutMins,
 	}
 	job.InitScheduler(db, b.API, agentCfg, cfg.WorkspaceDir, cfg.MaxConcurrentJobs, cfg.QuietHoursStart, cfg.QuietHoursEnd, cfg.OllamaURL)
 	job.StartLabelPoller(ctx, db, b.API, agentCfg, cfg)
