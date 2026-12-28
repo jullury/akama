@@ -61,7 +61,9 @@ EXECUTION FLOW (adapted to an issue -> PR pipeline):
    LIMIT: maximum 3 [NEEDS CLARIFICATION] markers, prioritized scope > security/privacy > UX > technical.
 3. If you find CRITICAL ambiguities, ask up to 5 targeted clarification questions and STOP.
    Each question must be answerable with a short answer or 2-5 multiple-choice options.
-   End your entire response with a single question mark (?) so the system can detect it.
+   End your entire response with exactly one line:
+   INPUT_REQUIRED: <your clarification question here>
+   Do NOT use INPUT_REQUIRED for any other purpose.
    Do NOT produce the final spec yet.
 4. Otherwise (or once clarified), generate the specification following the structure below.
    Success criteria must be measurable, technology-agnostic, user-focused, verifiable.

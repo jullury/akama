@@ -735,24 +735,38 @@ Do NOT mention AI, bots, or automation tools.`, title, truncated, answers, multi
 }
 
 func IsQuestion(text string) bool {
-	if !strings.Contains(text, "INPUT_REQUIRED:") {
+	text = strings.TrimSpace(text)
+	if text == "" {
 		return false
 	}
-	// Guard against false positives: the marker must have non-empty question text after it.
-	q := ExtractQuestion(text)
-	return strings.TrimSpace(q) != ""
+	// Contrat principal : le marqueur INPUT_REQUIRED: prend le pas.
+	if idx := strings.Index(text, "INPUT_REQUIRED:"); idx != -1 {
+		q := ExtractQuestion(text)
+		return strings.TrimSpace(q) != ""
+	}
+	// Contrat SpecKit (rétrocompatibilité) : la réponse entière se termine par "?".
+	return strings.HasSuffix(text, "?")
 }
 
 func ExtractQuestion(text string) string {
+	text = strings.TrimSpace(text)
 	idx := strings.Index(text, "INPUT_REQUIRED:")
-	if idx == -1 {
-		return text
+	if idx != -1 {
+		q := strings.TrimSpace(text[idx+len("INPUT_REQUIRED:"):])
+		if nl := strings.Index(q, "\n"); nl != -1 {
+			q = q[:nl]
+		}
+		return strings.TrimSpace(q)
 	}
-	q := strings.TrimSpace(text[idx+len("INPUT_REQUIRED:"):])
-	if nl := strings.Index(q, "\n"); nl != -1 {
-		q = q[:nl]
+	// Fin par "?" : retourner le dernier paragraphe (ou le texte entier s'il est court).
+	if strings.HasSuffix(text, "?") {
+		if len(text) <= 300 {
+			return text
+		}
+		parts := strings.Split(text, "\n\n")
+		return strings.TrimSpace(parts[len(parts)-1])
 	}
-	return strings.TrimSpace(q)
+	return text
 }
 
 // RunPlanAgent runs the agent to generate plan-related content.
