@@ -227,7 +227,7 @@ func downloadUpdate(exePath string) (string, error) {
 
 	// Not writable without elevation (e.g. /usr/local/bin owned by root). Fall
 	// back to a user-writable directory so updating never requires sudo or
-	// admin privileges. Works on Linux, macOS and Windows.
+	// admin privileges. Works on Linux and macOS.
 	userBin := userBinDir()
 	if err := os.MkdirAll(userBin, 0755); err != nil {
 		return "", fmt.Errorf("cannot write to %s and cannot create %s: %w", installDir, userBin, err)
@@ -242,15 +242,8 @@ func downloadUpdate(exePath string) (string, error) {
 }
 
 // userBinDir returns a user-writable directory for executables, without
-// requiring sudo or admin privileges:
-//   - Windows: %LOCALAPPDATA%\akama
-//   - Linux/macOS: ~/.local/bin
+// requiring sudo or admin privileges: ~/.local/bin
 func userBinDir() string {
-	if runtime.GOOS == "windows" {
-		if v := os.Getenv("LOCALAPPDATA"); v != "" {
-			return filepath.Join(v, "akama")
-		}
-	}
 	if home, err := os.UserHomeDir(); err == nil {
 		return filepath.Join(home, ".local", "bin")
 	}
