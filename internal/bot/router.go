@@ -2691,18 +2691,12 @@ func (b *Bot) retryAfterTokenRefresh(chatID int64, providerName, token string) {
 	}
 
 	pendingAction, _ := conv.Data["pending_action"].(string)
-	if pendingAction == "" {
-		log.Printf("[retryAfterTokenRefresh] No pending action found")
-		b.send(chatID, "No pending action found. Please try again.")
-		storage.ResetConversation(b.JobsDB, chatID, "telegram")
-		return
-	}
-
-	// Use provider from saved pending action if available, otherwise use the one from OAuth flow
 	savedProvider, _ := conv.Data["provider_name"].(string)
 	if savedProvider != "" {
 		providerName = savedProvider
 	}
+
+	doResumeJobs := true
 
 	switch pendingAction {
 	case "process_issue":
@@ -2721,6 +2715,7 @@ func (b *Bot) retryAfterTokenRefresh(chatID int64, providerName, token string) {
 		storage.ResetConversation(b.JobsDB, chatID, "telegram")
 		b.send(chatID, "✅ Token refreshed! Continuing with your issue...")
 		b.processIssueWithImages(chatID, issueURL, token, images)
+		doResumeJobs = false
 
 	case "create_issue":
 		title, _ := conv.Data["title"].(string)
@@ -2749,17 +2744,56 @@ func (b *Bot) retryAfterTokenRefresh(chatID int64, providerName, token string) {
 
 		if err != nil {
 			b.send(chatID, fmt.Sprintf("Failed to create issue: %v", err))
+			storage.ResetConversation(b.JobsDB, chatID, "telegram")
 			return
 		}
 
 		b.send(chatID, fmt.Sprintf("Issue created: %s\n\nProcessing it now...", issueURL))
 		b.processIssueWithImages(chatID, issueURL, token, images)
+		doResumeJobs = false
+
+	case "resume_jobs":
+		// Fall through to job resume logic below.
 
 	default:
-		log.Printf("[retryAfterTokenRefresh] Unknown pending action: %s", pendingAction)
-		b.send(chatID, "Unknown pending action. Please try again.")
-		storage.ResetConversation(b.JobsDB, chatID, "telegram")
+		if pendingAction != "" {
+			log.Printf("[retryAfterTokenRefresh] Unknown pending action: %s", pendingAction)
+			b.send(chatID, "Unknown pending action. Please try again.")
+		}
 	}
+
+	// Resume any jobs awaiting token refresh for this chat and provider.
+	if doResumeJobs {
+		jobs, err := storage.FindJobsByStatus(b.JobsDB, "awaiting_token_refresh")
+		if err != nil {
+			log.Printf("[retryAfterTokenRefresh] List awaiting jobs: %v", err)
+		} else {
+			resumed := 0
+			for _, j := range jobs {
+				if j.ChatID != chatID || j.Provider != providerName {
+					continue
+				}
+				// Sync the job's token from the (refreshed) connection.
+				if conn, err := storage.FindConnectionByRepo(b.JobsDB, chatID, j.RepoURL); err == nil && conn != nil {
+					if conn.GitToken != j.GitToken {
+						j.GitToken = conn.GitToken
+						if err := storage.UpdateJobToken(b.JobsDB, j.ID, conn.GitToken); err != nil {
+							log.Printf("[retryAfterTokenRefresh] Failed to sync job %d token: %v", j.ID, err)
+						}
+					}
+				}
+				storage.SetJobStatus(b.JobsDB, j.ID, "pending")
+				go job.Run(b.ctx, j.ID)
+				resumed++
+				b.send(chatID, fmt.Sprintf("🔄 Resuming job #%d after token refresh...", j.ID))
+			}
+			if resumed > 0 {
+				b.send(chatID, fmt.Sprintf("✅ Resumed %d job(s) after token refresh.", resumed))
+			}
+		}
+	}
+
+	storage.ResetConversation(b.JobsDB, chatID, "telegram")
 }
 
 func isIssueURL(text string) bool {

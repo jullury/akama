@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -578,9 +579,22 @@ func (b *Bot) retryJob(chatID int64, jobID int64) {
 		b.send(chatID, "Job not found.")
 		return
 	}
-	if j.Status != "failed" {
-		b.send(chatID, fmt.Sprintf("Job #%d is not failed (status: %s). Only failed jobs can be retried.", jobID, j.Status))
+	if j.Status != "failed" && j.Status != "awaiting_token_refresh" {
+		b.send(chatID, fmt.Sprintf("Job #%d is not retryable (status: %s). Only failed or token-expired jobs can be retried.", jobID, j.Status))
 		return
+	}
+
+	// If the job was awaiting token refresh, check whether the connection
+	// token has been updated since. If so, sync it to the job before resuming.
+	if j.Status == "awaiting_token_refresh" {
+		if conn, err := storage.FindConnectionByRepo(b.JobsDB, chatID, j.RepoURL); err == nil && conn != nil {
+			if conn.GitToken != j.GitToken {
+				j.GitToken = conn.GitToken
+				if err := storage.UpdateJobToken(b.JobsDB, jobID, conn.GitToken); err != nil {
+					log.Printf("retryJob: failed to sync token: %v", err)
+				}
+			}
+		}
 	}
 
 	if err := storage.SetJobStatus(b.JobsDB, jobID, "pending"); err != nil {

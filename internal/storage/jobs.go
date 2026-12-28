@@ -404,6 +404,39 @@ func GetOldestPendingJob(db *sql.DB) (*Job, error) {
 	return scanJob(row)
 }
 
+func FindJobsByStatus(db *sql.DB, status string) ([]*Job, error) {
+	rows, err := db.Query(`SELECT `+jobColumns+` FROM jobs WHERE status = ? ORDER BY created_at DESC`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var jobs []*Job
+	for rows.Next() {
+		j := &Job{}
+		var createdAt, updatedAt time.Time
+		var lastReview sql.NullTime
+		err := rows.Scan(&j.ID, &j.ChatID, &j.IssueID, &j.IssueTitle, &j.IssueBody, &j.IssueURL,
+			&j.RepoURL, &j.Provider, &j.GitToken, &j.Agent, &j.AgentModel, &j.Status,
+			&j.WorkspacePath, &j.BranchName, &j.PRURL, &j.NotificationMsgID, &j.ErrorMsg,
+			&j.AgentOutput, &j.DefaultBranch, &j.Images, &j.GroupID, &j.Plan, &j.ProfileOutputs, &createdAt, &updatedAt, &lastReview)
+		if err != nil {
+			return nil, err
+		}
+		decTok, err := decryptToken(j.GitToken)
+		if err != nil {
+			return nil, err
+		}
+		j.GitToken = decTok
+		j.CreatedAt = createdAt
+		j.UpdatedAt = updatedAt
+		if lastReview.Valid {
+			j.LastReviewCheckAt = &lastReview.Time
+		}
+		jobs = append(jobs, j)
+	}
+	return jobs, rows.Err()
+}
+
 func CreateJobWithPlan(db *sql.DB, j *Job) (int64, error) {
 	var id int64
 	status := j.Status

@@ -1782,46 +1782,51 @@ func notifyChunked(bot *tgbotapi.BotAPI, chatID int64, header, body string) {
 }
 
 func failJob(jobsDB *sql.DB, bot *tgbotapi.BotAPI, j *storage.Job, errMsg, workspacePath string) {
-	storage.SetJobFailed(jobsDB, j.ID, errMsg)
-	if !isQuietHours() {
-		err := fmt.Errorf("%s", errMsg)
-		if provider.IsWorkflowScopeError(err) {
+	err := fmt.Errorf("%s", errMsg)
+	if provider.IsAuthError(err) || provider.IsWorkflowScopeError(err) {
+		// Don't fail permanently: await token refresh. Keep the workspace
+		// so the job can resume after the user re-authenticates.
+		storage.SetJobStatus(jobsDB, j.ID, "awaiting_token_refresh")
+		// Flag the conversation so that a successful /connect re-auth
+		// automatically resumes this job via retryAfterTokenRefresh.
+		storage.SetConversationState(jobsDB, j.ChatID, "telegram", "await_token_refresh",
+			map[string]interface{}{"pending_action": "resume_jobs", "provider": j.Provider, "job_id": j.ID})
+		if !isQuietHours() {
 			msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf(
-				"❌ Job %d failed: the changes include a GitHub Actions workflow file but your token lacks the `workflow` scope.\n\n"+
-					"Use /connect to re-authenticate (the new token will include workflow permissions), then /retry %d.",
-				j.ID, j.ID,
-			))
-			bot.Send(msg)
-		} else if provider.IsAuthError(err) {
-			msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf(
-				"❌ Job %d failed: authentication error.\n\n"+
-					"Your token for %s may have expired or been revoked.\n"+
-					"Use /connect to refresh your token, then /retry %d to try again.",
+				"🔐 Job %d (%s) needs token refresh.\n\n"+
+					"Your token may have expired or been revoked.\n"+
+					"Use /connect to re-authenticate, then /retry %d to resume.",
 				j.ID, j.Provider, j.ID,
 			))
 			bot.Send(msg)
-		} else {
-			msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf("❌ Job %d failed: %s\n\nUse /logs %d to view details.", j.ID, errMsg, j.ID))
-			bot.Send(msg)
 		}
+		return
+	}
+	storage.SetJobFailed(jobsDB, j.ID, errMsg)
+	if !isQuietHours() {
+		msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf("❌ Job %d failed: %s\n\nUse /logs %d to view details.", j.ID, errMsg, j.ID))
+		bot.Send(msg)
 	}
 	os.RemoveAll(workspacePath)
 }
 
 func failGroupedJob(jobsDB *sql.DB, bot *tgbotapi.BotAPI, j *storage.Job, errMsg string) {
-	storage.SetJobFailed(jobsDB, j.ID, errMsg)
-	if provider.IsAuthError(fmt.Errorf("%s", errMsg)) {
+	err := fmt.Errorf("%s", errMsg)
+	if provider.IsAuthError(err) || provider.IsWorkflowScopeError(err) {
+		storage.SetJobStatus(jobsDB, j.ID, "awaiting_token_refresh")
+		storage.SetConversationState(jobsDB, j.ChatID, "telegram", "await_token_refresh",
+			map[string]interface{}{"pending_action": "resume_jobs", "provider": j.Provider, "job_id": j.ID})
 		msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf(
-			"❌ Job %d failed: authentication error for %s.\n\n"+
-				"Your token for %s may have expired or been revoked.\n"+
-				"Use /connect to refresh your token.",
-			j.ID, j.RepoURL, j.Provider,
+			"🔐 Job %d (%s) needs token refresh.\n\n"+
+				"Use /connect to re-authenticate, then /retry %d to resume.",
+			j.ID, j.RepoURL, j.ID,
 		))
 		bot.Send(msg)
-	} else {
-		msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf("❌ Job %d (%s) failed: %s\n\nUse /logs %d to view details.", j.ID, j.RepoURL, errMsg, j.ID))
-		bot.Send(msg)
+		return
 	}
+	storage.SetJobFailed(jobsDB, j.ID, errMsg)
+	msg := tgbotapi.NewMessage(j.ChatID, fmt.Sprintf("❌ Job %d (%s) failed: %s\n\nUse /logs %d to view details.", j.ID, j.RepoURL, errMsg, j.ID))
+	bot.Send(msg)
 }
 
 func cleanupGroupWorkspace(jobsDB *sql.DB, groupID, workspacePath string) {
