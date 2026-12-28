@@ -135,6 +135,16 @@ func Migrate(db *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_knowledge_usage_job_id
 		ON knowledge_usage (job_id);
+
+	CREATE TABLE IF NOT EXISTS job_embeddings (
+		job_id       INTEGER PRIMARY KEY,
+		embedding    TEXT NOT NULL DEFAULT '',
+		model        TEXT NOT NULL DEFAULT '',
+		created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_job_embeddings_job_id ON job_embeddings(job_id);
 	`
 	if _, err := db.Exec(schema); err != nil {
 		return err
