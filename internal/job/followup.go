@@ -95,6 +95,31 @@ func RunFollowUp(ctx context.Context, jobID int64, userText string, jobsDB *sql.
 		notifyChunked(bot, j.ChatID, fmt.Sprintf("📋 [%s] Agent output:", j.Provider), followUpText)
 	}
 
+	// QA phase after follow-up implementation (before commit/push).
+	qaOutput, qaErr := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileQA, j.Agent, j.AgentModel, j.WorkspacePath, agent.ProfilePrompt(agent.ProfileQA, j.IssueTitle, j.IssueBody, j.WorkspacePath, followUpText), agentCfg)
+	if qaErr != nil {
+		log.Printf("[RunFollowUp] QA phase failed: %v", qaErr)
+		notify(bot, j.ChatID, fmt.Sprintf("⚠️ [%s] QA phase could not run: %v", j.Provider, qaErr))
+	} else if agent.IsQAFailure(qaOutput) {
+		notify(bot, j.ChatID, fmt.Sprintf("🔍 [%s] QA found defects in follow-up changes; attempting auto-repair.", j.Provider))
+		notifyChunked(bot, j.ChatID, "QA Report:", qaOutput)
+
+		// One auto-repair iteration: feed QA defects back to the agent.
+		repairPrompt := agent.BuildFollowUpPrompt(fmt.Sprintf("Fix the following QA defects:\n\n%s\n\nApply the necessary fixes to the codebase. Do not open a pull request; only make code changes.", qaOutput))
+		repairPath, wErr := agent.WritePrompt(j.WorkspacePath, j.Agent, repairPrompt)
+		if wErr == nil {
+			if rErr := withRetry(ctx, "agent repair", 2, func() error {
+				var e error
+				_, e = agent.Run(ctx, j.Agent, j.AgentModel, j.WorkspacePath, repairPath, agentCfg)
+				return e
+			}); rErr != nil {
+				log.Printf("[RunFollowUp] auto-repair failed: %v", rErr)
+				notify(bot, j.ChatID, fmt.Sprintf("❌ [%s] Auto-repair failed: %v", j.Provider, rErr))
+			}
+			os.Remove(repairPath)
+		}
+	}
+
 	// Check if agent asked a question
 	if agent.IsQuestion(followUpText) {
 		newCount, err := storage.IncrementQuestionCount(jobsDB, jobID)
@@ -249,6 +274,31 @@ func runGroupedFollowUp(ctx context.Context, primary *storage.Job, userText stri
 	followUpText := agent.ParseOutput(primary.Agent, followUpOutput)
 	if followUpText != "" {
 		notifyChunked(bot, chatID, "📋 Agent output across all repositories:", followUpText)
+	}
+
+	// QA phase after grouped follow-up implementation (before commit/push).
+	qaOutput, qaErr := runProfileWithHeartbeat(ctx, bot, chatID, primary.Provider, agent.ProfileQA, primary.Agent, primary.AgentModel, groupWorkspace, agent.ProfilePrompt(agent.ProfileQA, primary.IssueTitle, primary.IssueBody, groupWorkspace, followUpText), agentCfg)
+	if qaErr != nil {
+		log.Printf("[runGroupedFollowUp] QA phase failed: %v", qaErr)
+		notify(bot, chatID, fmt.Sprintf("⚠️ QA phase could not run: %v", qaErr))
+	} else if agent.IsQAFailure(qaOutput) {
+		notify(bot, chatID, "🔍 QA found defects in follow-up changes; attempting auto-repair.")
+		notifyChunked(bot, chatID, "QA Report:", qaOutput)
+
+		// One auto-repair iteration across all repositories.
+		repairPrompt := agent.BuildFollowUpPrompt(fmt.Sprintf("Fix the following QA defects across all repositories:\n\n%s\n\nApply the necessary fixes to the codebase. Do not open pull requests; only make code changes.", qaOutput))
+		repairPath, wErr := agent.WritePrompt(groupWorkspace, primary.Agent, repairPrompt)
+		if wErr == nil {
+			if rErr := withRetry(ctx, "agent repair", 2, func() error {
+				var e error
+				_, e = agent.Run(ctx, primary.Agent, primary.AgentModel, groupWorkspace, repairPath, agentCfg)
+				return e
+			}); rErr != nil {
+				log.Printf("[runGroupedFollowUp] auto-repair failed: %v", rErr)
+				notify(bot, chatID, fmt.Sprintf("❌ Auto-repair failed: %v", rErr))
+			}
+			os.Remove(repairPath)
+		}
 	}
 
 	// Process each repo's git operations
