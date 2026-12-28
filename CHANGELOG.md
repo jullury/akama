@@ -1,3 +1,24 @@
+# [3.21.0](https://github.com/jullury/akama/compare/v3.20.0...v3.21.0) (2026-12-28)
+
+### Bug Fixes
+
+* **agent:** unify question detection (INPUT_REQUIRED: + trailing ?) ([5dc0287](https://github.com/jullury/akama/commit/5dc0287fd607585faa5458b62db0a81af8dfa9ff))
+* **job,bot:** preserve awaiting_input across restarts; pass OpenCodeProviders ([d7c092c](https://github.com/jullury/akama/commit/d7c092c11d955ff73f4e9a06de90f46020efd072))
+* **job:** cleanup temp files on all paths; apply concurrency semaphore to grouped jobs ([5ebdfbe](https://github.com/jullury/akama/commit/5ebdfbe3358481aeb60e41d77128b016c5f671a5))
+
+### Features
+
+* **config,agent:** FullAutonomy master switch field ([dd55264](https://github.com/jullury/akama/commit/dd5526495ae23e1a50476c0e3d904efafb7aa22e))
+* **config:** add autonomy options (auto-confirm plan, auto-resolve questions, QA iterations, job timeout) ([147edbe](https://github.com/jullury/akama/commit/147edbe489b95d80c5cefd4dd56969f86153da0e))
+* **config:** Full Autonomy toggle configurable from Telegram ([e56aa58](https://github.com/jullury/akama/commit/e56aa581f645ba6f5cabb10dbec9bfaabe1c7947))
+* **job:** auto-confirm plan when AutoConfirmPlan is set ([40dbc25](https://github.com/jullury/akama/commit/40dbc25261e0ff476036bf08b6bd267d27d58091))
+* **job:** auto-refresh OAuth 401 during job execution ([4f36e31](https://github.com/jullury/akama/commit/4f36e313a3be6f66323c3257941940b27b9c3a7b))
+* **job:** auto-resolve spec questions, QA after follow-up, stuck job timeout ([4347b91](https://github.com/jullury/akama/commit/4347b91dda32951c1aebc5a931752b34ce101a37))
+* **job:** intelligent routing + already-fixed detection ([c3b6fb7](https://github.com/jullury/akama/commit/c3b6fb7bf8480d141e8558899602b9835580ae48))
+* **job:** per-phase model selection via PhaseModels config ([df5cbb8](https://github.com/jullury/akama/commit/df5cbb80eece358f8e49c6df658ec950d3eb22dd))
+* **knowledge,agent:** local knowledge base + issue classification + per-phase models ([a7d50a5](https://github.com/jullury/akama/commit/a7d50a5d9e2da92d40cf6775b6e0f2ee6b1396b1))
+* **knowledge:** local vector search via Ollama + SQLite (no pgvector required) ([c0b9bab](https://github.com/jullury/akama/commit/c0b9bab4221b720001f299b9bb2c5417f56aa492))
+
 # [3.20.0](https://github.com/jullury/akama/compare/v3.19.2...v3.20.0) (2026-12-26)
 
 ### Bug Fixes
