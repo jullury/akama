@@ -1,3 +1,11 @@
+# [3.22.0](https://github.com/jullury/akama/compare/v3.21.0...v3.22.0) (2026-12-28)
+
+### Features
+
+* **agent:** detect host OpenCode providers (NVIDIA, Google, ...) ([1b3c624](https://github.com/jullury/akama/commit/1b3c62400d145983b54297468b8189cc5e67908e))
+* **bot:** use and list host OpenCode providers in Telegram ([9bc5e04](https://github.com/jullury/akama/commit/9bc5e044d004c728d3605d168ab7c5548f96e41f))
+* **daemon:** merge host OpenCode providers into agent config ([3be84d2](https://github.com/jullury/akama/commit/3be84d235e045f299980b3252e060b80434514ea))
+
 # [3.21.0](https://github.com/jullury/akama/compare/v3.20.0...v3.21.0) (2026-12-28)
 
 ### Bug Fixes
