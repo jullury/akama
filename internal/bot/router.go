@@ -487,6 +487,27 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 			}
 			b.send(chatID, fmt.Sprintf("Provider %s removed.", provider))
 			b.sendOpenCodeProviderList(chatID)
+		} else if data == "config:full_autonomy:toggle" {
+			cfg, err := storage.GetUserConfig(b.JobsDB, chatID)
+			if err != nil {
+				log.Printf("get user config: %v", err)
+				return
+			}
+			if cfg == nil {
+				cfg = &storage.UserConfig{ChatID: chatID}
+			}
+			cfg.FullAutonomy = !cfg.FullAutonomy
+			if err := storage.SetUserConfig(b.JobsDB, cfg); err != nil {
+				log.Printf("set user config: %v", err)
+				return
+			}
+			state := "off"
+			if cfg.FullAutonomy {
+				state = "on"
+			}
+			b.send(chatID, fmt.Sprintf("Full Autonomy set to: %s", state))
+			b.handleConfig(chatID)
+			return
 		} else if connIDStr, ok := strings.CutPrefix(data, "newissue:toggle:"); ok {
 			var connID int64
 			fmt.Sscanf(connIDStr, "%d", &connID)

@@ -167,9 +167,13 @@ func (b *Bot) handleConfig(chatID int64) {
 	if model == "" {
 		model = "(not set — using default)"
 	}
+	fullAutonomy := "off"
+	if cfg.FullAutonomy {
+		fullAutonomy = "on"
+	}
 
-	text := fmt.Sprintf("Current settings:\n\nGit Name:  %s\nGit Email: %s\nAgent:     %s\nAI Model:  %s\n\nWhat would you like to change?",
-		gitName, gitEmail, agentDisplay, model)
+	text := fmt.Sprintf("Current settings:\n\nGit Name:      %s\nGit Email:     %s\nAgent:         %s\nAI Model:      %s\nFull Autonomy: %s\n\nWhat would you like to change?",
+		gitName, gitEmail, agentDisplay, model, fullAutonomy)
 
 	keyboard := tgbotapi.NewInlineKeyboardMarkup(
 		tgbotapi.NewInlineKeyboardRow(
@@ -178,6 +182,9 @@ func (b *Bot) handleConfig(chatID int64) {
 		),
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData("AI Model", "config:model"),
+		),
+		tgbotapi.NewInlineKeyboardRow(
+			tgbotapi.NewInlineKeyboardButtonData(fmt.Sprintf("Full Autonomy: %s", strings.Title(fullAutonomy)), "config:full_autonomy:toggle"),
 		),
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData("OpenCode providers", "config:opencode_provider"),

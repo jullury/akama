@@ -215,6 +215,14 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 		}
 	}
 
+	// Per-user FullAutonomy override
+	localAgentCfg := *agentCfg
+	if userCfg != nil && userCfg.FullAutonomy {
+		localAgentCfg.AutoConfirmPlan = true
+		localAgentCfg.AutoResolveQuestions = true
+	}
+	agentCfg = &localAgentCfg
+
 	// Refresh tokens from connections
 	for _, j := range jobs {
 		if conn, err := storage.FindConnectionByRepo(jobsDB, j.ChatID, j.RepoURL); err == nil && conn != nil {
@@ -1018,6 +1026,15 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	if connAgentModel != "" {
 		j.AgentModel = connAgentModel
 	}
+
+	// Per-user FullAutonomy override: if the user enabled full autonomy via
+	// Telegram /config, force AutoConfirmPlan and AutoResolveQuestions on.
+	localAgentCfg := *agentCfg
+	if userCfg != nil && userCfg.FullAutonomy {
+		localAgentCfg.AutoConfirmPlan = true
+		localAgentCfg.AutoResolveQuestions = true
+	}
+	agentCfg = &localAgentCfg
 
 	// Early-exit: if a very similar issue has already been successfully
 	// resolved, skip the whole pipeline and just notify the user.

@@ -94,12 +94,13 @@ func Migrate(db *sql.DB) error {
 	CREATE INDEX IF NOT EXISTS idx_jobs_group ON jobs(group_id);
 
 	CREATE TABLE IF NOT EXISTS user_config (
-		chat_id     INTEGER PRIMARY KEY,
-		git_name    TEXT NOT NULL DEFAULT '',
-		git_email   TEXT NOT NULL DEFAULT '',
-		agent_model TEXT NOT NULL DEFAULT '',
-		agent       TEXT NOT NULL DEFAULT '',
-		updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+		chat_id      INTEGER PRIMARY KEY,
+		git_name     TEXT NOT NULL DEFAULT '',
+		git_email    TEXT NOT NULL DEFAULT '',
+		agent_model  TEXT NOT NULL DEFAULT '',
+		agent        TEXT NOT NULL DEFAULT '',
+		full_autonomy INTEGER NOT NULL DEFAULT 0,
+		updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
 	CREATE TABLE IF NOT EXISTS authorized_users (
@@ -156,6 +157,9 @@ func Migrate(db *sql.DB) error {
 	}
 	if _, err := db.Exec(`ALTER TABLE jobs ADD COLUMN profile_outputs TEXT NOT NULL DEFAULT '{}'`); err != nil {
 		log.Printf("[migrate] adding profile_outputs column: %v (may already exist)", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE user_config ADD COLUMN full_autonomy INTEGER NOT NULL DEFAULT 0`); err != nil {
+		log.Printf("[migrate] adding full_autonomy column: %v (may already exist)", err)
 	}
 
 	return nil
