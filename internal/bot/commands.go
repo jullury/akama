@@ -196,25 +196,66 @@ func (b *Bot) handleConfig(chatID int64) {
 }
 
 func (b *Bot) sendOpenCodeProviderList(chatID int64) {
-	providers, err := storage.GetOpenCodeProviders(b.JobsDB)
+	dbProviders, err := storage.GetOpenCodeProviders(b.JobsDB)
 	if err != nil {
 		b.send(chatID, fmt.Sprintf("Failed to load OpenCode providers: %v", err))
 		return
 	}
 
+	// Combine DB-stored providers with providers configured on the host
+	// (e.g. NVIDIA, Google) so the user sees everything that is connected.
+	// Host-detected providers are marked "(host)" and cannot be removed from
+	// Telegram; manage them in the local OpenCode install instead.
+	byProvider := make(map[string]*storage.OpenCodeProvider)
+	for _, p := range dbProviders {
+		byProvider[p.Provider] = p
+	}
+	hostEnv := agent.HostOpenCodeProviders()
+	for env, key := range hostEnv {
+		provider := openCodeProviderFromEnv(env)
+		if _, ok := byProvider[provider]; ok {
+			continue // DB-stored provider takes precedence
+		}
+		byProvider[provider] = &storage.OpenCodeProvider{
+			Provider: provider,
+			APIKey:   key,
+		}
+	}
+
+	// Stable ordering: DB-stored providers first, then host-detected ones.
+	var ordered []*storage.OpenCodeProvider
+	var hostOrdered []*storage.OpenCodeProvider
+	hostSet := make(map[string]bool)
+	for env := range hostEnv {
+		hostSet[openCodeProviderFromEnv(env)] = true
+	}
+	for _, p := range dbProviders {
+		ordered = append(ordered, p)
+	}
+	for _, p := range byProvider {
+		if hostSet[p.Provider] {
+			hostOrdered = append(hostOrdered, p)
+		}
+	}
+	ordered = append(ordered, hostOrdered...)
+
 	var lines []string
 	lines = append(lines, "OpenCode providers")
 	lines = append(lines, "")
-	if len(providers) == 0 {
+	if len(ordered) == 0 {
 		lines = append(lines, "No providers connected yet.")
 	} else {
 		lines = append(lines, "Connected providers:")
-		for _, p := range providers {
+		for _, p := range ordered {
 			keyDisplay := "—"
 			if p.APIKey != "" {
 				keyDisplay = strings.Repeat("*", 8)
 			}
-			lines = append(lines, fmt.Sprintf("• %s — %s", p.Provider, keyDisplay))
+			suffix := ""
+			if hostSet[p.Provider] {
+				suffix = " (host)"
+			}
+			lines = append(lines, fmt.Sprintf("• %s%s — %s", p.Provider, suffix, keyDisplay))
 		}
 	}
 	lines = append(lines, "")
@@ -224,9 +265,9 @@ func (b *Bot) sendOpenCodeProviderList(chatID int64) {
 	rows = append(rows, tgbotapi.NewInlineKeyboardRow(
 		tgbotapi.NewInlineKeyboardButtonData("Add provider", "config:opencode_provider:add"),
 	))
-	if len(providers) > 0 {
+	if len(dbProviders) > 0 {
 		var delRow []tgbotapi.InlineKeyboardButton
-		for _, p := range providers {
+		for _, p := range dbProviders {
 			delRow = append(delRow, tgbotapi.NewInlineKeyboardButtonData(
 				fmt.Sprintf("Remove %s", p.Provider),
 				fmt.Sprintf("config:opencode_provider:delete:%s", p.Provider),
@@ -241,6 +282,13 @@ func (b *Bot) sendOpenCodeProviderList(chatID int64) {
 	msg := tgbotapi.NewMessage(chatID, strings.Join(lines, "\n"))
 	msg.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(rows...)
 	b.API.Send(msg)
+}
+
+// openCodeProviderFromEnv derives a provider id from an OpenCode env var
+// name (e.g. "NVIDIA_API_KEY" -> "nvidia").
+func openCodeProviderFromEnv(env string) string {
+	env = strings.TrimSuffix(env, "_API_KEY")
+	return strings.ToLower(env)
 }
 
 func (b *Bot) handleNewIssue(chatID int64) {

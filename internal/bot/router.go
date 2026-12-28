@@ -333,11 +333,10 @@ func (b *Bot) handleReply(chatID int64, msg *tgbotapi.Message) {
 	}
 
 	if j.Status == "pr_created" || j.Status == "updating" {
-		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
 			APIKeys:           b.Config.APIKeys,
 			TimeoutMins:       b.Config.AgentTimeoutMins,
-			OpenCodeProviders: opencodeEnv,
+			OpenCodeProviders: b.opencodeEnv(),
 		}
 		go job.RunFollowUp(b.ctx, j.ID, msg.Text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, fmt.Sprintf("[%s] Updating...", j.Provider))
@@ -345,11 +344,10 @@ func (b *Bot) handleReply(chatID int64, msg *tgbotapi.Message) {
 		// Agent asked a question — treat this reply as the answer.
 		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_agent_input",
 			map[string]interface{}{"job_id": float64(j.ID)})
-		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
 			APIKeys:           b.Config.APIKeys,
 			TimeoutMins:       b.Config.AgentTimeoutMins,
-			OpenCodeProviders: opencodeEnv,
+			OpenCodeProviders: b.opencodeEnv(),
 		}
 		go job.RunFollowUp(b.ctx, j.ID, msg.Text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, fmt.Sprintf("[%s] Got it, continuing work...", j.Provider))
@@ -1225,12 +1223,11 @@ func (b *Bot) handleText(chatID int64, text string) {
 		}
 
 		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_followup", conv.Data)
-		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
 			APIKeys:           b.Config.APIKeys,
 			TimeoutMins:       b.Config.AgentTimeoutMins,
 			WorkspaceBaseDir:  b.Config.WorkspaceDir,
-			OpenCodeProviders: opencodeEnv,
+			OpenCodeProviders: b.opencodeEnv(),
 		}
 		go job.RunFollowUp(b.ctx, jobID, text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, "Got it, continuing work on the issue...")
@@ -1251,12 +1248,11 @@ func (b *Bot) handleText(chatID int64, text string) {
 			agentName = b.Config.DefaultAgent
 		}
 
-		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
 			APIKeys:           b.Config.APIKeys,
 			TimeoutMins:       b.Config.AgentTimeoutMins,
 			WorkspaceBaseDir:  b.Config.WorkspaceDir,
-			OpenCodeProviders: opencodeEnv,
+			OpenCodeProviders: b.opencodeEnv(),
 		}
 
 		b.send(chatID, "Generating implementation plan...")
@@ -1347,12 +1343,11 @@ func (b *Bot) handleText(chatID int64, text string) {
 			agentName = b.Config.DefaultAgent
 		}
 
-		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
 			APIKeys:           b.Config.APIKeys,
 			TimeoutMins:       b.Config.AgentTimeoutMins,
 			WorkspaceBaseDir:  b.Config.WorkspaceDir,
-			OpenCodeProviders: opencodeEnv,
+			OpenCodeProviders: b.opencodeEnv(),
 		}
 
 		updatedAnswers := answers
@@ -2513,20 +2508,35 @@ func (b *Bot) send(chatID int64, text string) {
 	}
 }
 
-// agentConfig builds an agent.Config for the given chat, combining the global
-// API keys with the chat's saved OpenCode provider credentials. This is used
-// when listing available models so that opencode models sees all configured
-// providers (and thus all their models).
-func (b *Bot) agentConfig(chatID int64) *agent.Config {
+// opencodeEnv returns DB-stored OpenCode provider env vars merged with
+// providers configured on the host (e.g. NVIDIA, Google). DB-stored
+// providers take precedence over host-detected ones.
+func (b *Bot) opencodeEnv() map[string]string {
 	opencodeEnv, err := storage.GetOpenCodeEnvVars(b.JobsDB)
 	if err != nil {
 		log.Printf("load opencode env vars: %v", err)
 		opencodeEnv = nil
 	}
+	if opencodeEnv == nil {
+		opencodeEnv = make(map[string]string)
+	}
+	for k, v := range agent.HostOpenCodeProviders() {
+		if _, ok := opencodeEnv[k]; !ok {
+			opencodeEnv[k] = v
+		}
+	}
+	return opencodeEnv
+}
+
+// agentConfig builds an agent.Config for the given chat, combining the global
+// API keys with the chat's saved OpenCode provider credentials. This is used
+// when listing available models so that opencode models sees all configured
+// providers (and thus all their models).
+func (b *Bot) agentConfig(chatID int64) *agent.Config {
 	return &agent.Config{
 		APIKeys:           b.Config.APIKeys,
 		TimeoutMins:       b.Config.AgentTimeoutMins,
-		OpenCodeProviders: opencodeEnv,
+		OpenCodeProviders: b.opencodeEnv(),
 	}
 }
 
