@@ -1204,9 +1204,12 @@ func (b *Bot) handleText(chatID int64, text string) {
 		}
 
 		storage.SetConversationState(b.JobsDB, chatID, "telegram", "await_followup", conv.Data)
+		opencodeEnv, _ := storage.GetOpenCodeEnvVars(b.JobsDB)
 		agentCfg := &agent.Config{
-			APIKeys:     b.Config.APIKeys,
-			TimeoutMins: b.Config.AgentTimeoutMins,
+			APIKeys:           b.Config.APIKeys,
+			TimeoutMins:       b.Config.AgentTimeoutMins,
+			WorkspaceBaseDir:  b.Config.WorkspaceDir,
+			OpenCodeProviders: opencodeEnv,
 		}
 		go job.RunFollowUp(b.ctx, jobID, text, b.JobsDB, b.API, agentCfg)
 		b.send(chatID, "Got it, continuing work on the issue...")

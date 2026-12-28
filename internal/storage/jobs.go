@@ -116,7 +116,9 @@ func RecoverInterruptedJobs(db *sql.DB) error {
 			ResetConversation(db, chatID, "telegram")
 		}
 	}
-	_, err = db.Exec(`UPDATE jobs SET status = 'failed', error_msg = 'interrupted by daemon restart', updated_at = datetime('now') WHERE status IN ('planning','running','awaiting_input')`)
+	// Jobs awaiting user input (awaiting_input) are intentionally NOT failed:
+	// they will resume when the user answers. Only in-flight jobs are reset.
+	_, err = db.Exec(`UPDATE jobs SET status = 'failed', error_msg = 'interrupted by daemon restart', updated_at = datetime('now') WHERE status IN ('planning','running')`)
 	if err != nil {
 		return err
 	}
