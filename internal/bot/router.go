@@ -1502,6 +1502,19 @@ func (b *Bot) handleText(chatID int64, text string) {
 				agentModel = userCfg.AgentModel
 			}
 		}
+
+		// Intelligent routing: override with category-based recommendation
+		// when no explicit user preference is set.
+		if userCfg == nil || userCfg.Agent == "" || userCfg.AgentModel == "" {
+			recAgent, recModel, recPhaseModels := agent.SelectAgentAndModel(title, body, agentName, agentModel, nil)
+			if userCfg == nil || userCfg.Agent == "" {
+				agentName = recAgent
+			}
+			if userCfg == nil || userCfg.AgentModel == "" {
+				agentModel = recModel
+			}
+			_ = recPhaseModels
+		}
 		j := &storage.Job{
 			ChatID:        chatID,
 			IssueID:       issueID,
@@ -2009,6 +2022,19 @@ func (b *Bot) startJob(chatID int64, issueURL, gitToken, defaultBranch, images s
 		}
 	}
 
+	// Intelligent routing: override with category-based recommendation
+	// when no explicit user preference is set.
+	if userCfg == nil || userCfg.Agent == "" || userCfg.AgentModel == "" {
+		recAgent, recModel, recPhaseModels := agent.SelectAgentAndModel(title, body, agentName, agentModel, nil)
+		if userCfg == nil || userCfg.Agent == "" {
+			agentName = recAgent
+		}
+		if userCfg == nil || userCfg.AgentModel == "" {
+			agentModel = recModel
+		}
+		_ = recPhaseModels
+	}
+
 	repoParsed, _ := url.Parse(repoURL)
 	pathParts := strings.Split(strings.Trim(repoParsed.Path, "/"), "/")
 	var workspacePath string
@@ -2352,6 +2378,19 @@ func (b *Bot) processMultiIssue(chatID int64, issueURL string, repos []map[strin
 		if userCfg.AgentModel != "" {
 			agentModel = userCfg.AgentModel
 		}
+	}
+
+	// Intelligent routing: override with category-based recommendation
+	// when no explicit user preference is set.
+	if userCfg == nil || userCfg.Agent == "" || userCfg.AgentModel == "" {
+		recAgent, recModel, recPhaseModels := agent.SelectAgentAndModel(title, body, agentName, agentModel, nil)
+		if userCfg == nil || userCfg.Agent == "" {
+			agentName = recAgent
+		}
+		if userCfg == nil || userCfg.AgentModel == "" {
+			agentModel = recModel
+		}
+		_ = recPhaseModels
 	}
 
 	groupID := fmt.Sprintf("group_%d_%s", chatID, issueID)

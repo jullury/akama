@@ -153,6 +153,19 @@ func startPolledJob(ctx context.Context, db *sql.DB, bot *tgbotapi.BotAPI, agent
 		agentModel = conn.AgentModel
 	}
 
+	// Intelligent routing: override with category-based recommendation
+	// when no explicit preference is set.
+	if conn.Agent == "" || conn.AgentModel == "" {
+		recAgent, recModel, recPhaseModels := agent.SelectAgentAndModel(iss.Title, issueBody, agentName, agentModel, nil)
+		if conn.Agent == "" {
+			agentName = recAgent
+		}
+		if conn.AgentModel == "" {
+			agentModel = recModel
+		}
+		_ = recPhaseModels
+	}
+
 	j := &storage.Job{
 		ChatID:        conn.ChatID,
 		IssueID:       iss.ID,

@@ -1019,6 +1019,20 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 		j.AgentModel = connAgentModel
 	}
 
+	// Early-exit: if a very similar issue has already been successfully
+	// resolved, skip the whole pipeline and just notify the user.
+	if pkgOllamaURL != "" {
+		if similarJob, score, err := knowledge.HasAlreadyFixedSimilar(ctx, pkgDB, pkgOllamaURL,
+			j.IssueTitle+"\n"+j.IssueBody, j.RepoURL, 0.85); err == nil && similarJob != nil {
+			notify(bot, j.ChatID, fmt.Sprintf(
+				"⏭️ [%s] Issue already resolved previously (similarity %.0f%%).\nSimilar: #%d %s\nPR: %s\n\nSkipping implementation — consider closing this issue as duplicate.",
+				j.Provider, score*100, similarJob.ID, similarJob.IssueTitle, similarJob.PRURL,
+			))
+			storage.SetJobFailed(jobsDB, jobID, "already fixed by similar job")
+			return
+		}
+	}
+
 	owner, repo, _ := git.OwnerRepo(j.RepoURL)
 	repoName := owner + "/" + repo
 
