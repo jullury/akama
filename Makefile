@@ -44,11 +44,9 @@ start: build
 dist:
 	@echo "Building release binaries for all platforms..."
 	@mkdir -p dist
-	@for pair in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+	@for pair in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
 		os=$$(echo $$pair | cut -d/ -f1); \
 		arch=$$(echo $$pair | cut -d/ -f2); \
-		ext=""; \
-		if [ "$$os" = "windows" ]; then ext=".exe"; fi; \
 		echo "  Building $$os/$$arch..."; \
 		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -ldflags "-s -w \
 		-X github.com/jullury/akama/internal/config.Version=$(VERSION) \

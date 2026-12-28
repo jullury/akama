@@ -38,7 +38,7 @@ if [ -w "$INSTALL_DIR" ]; then
 else
   # /usr/local/bin (or $INSTALL_DIR) is not writable without elevation. Fall
   # back to a user-writable directory so installing never requires sudo or
-  # admin privileges. Works on Linux, macOS and Windows.
+  # admin privileges. Works on Linux and macOS.
   USER_BIN="$HOME/.local/bin"
   mkdir -p "$USER_BIN"
   mv "/tmp/akama" "${USER_BIN}/akama"
