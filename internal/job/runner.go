@@ -181,6 +181,14 @@ func RunGrouped(ctx context.Context, groupID string, jobIDs []int64) {
 }
 
 func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbotapi.BotAPI, agentCfg *agent.Config, workspaceDir string) {
+	// Apply global per-job timeout so a stuck grouped job cannot occupy slots
+	// indefinitely.
+	if agentCfg.JobTimeoutMins > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(agentCfg.JobTimeoutMins)*time.Minute)
+		defer cancel()
+	}
+
 	jobs, err := storage.FindJobsByGroupID(jobsDB, groupID)
 	if err != nil || len(jobs) == 0 {
 		log.Printf("runGrouped: no jobs found for group %s: %v", groupID, err)
@@ -372,7 +380,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 			if len(jobs) > 0 {
 				qc, _ = storage.GetQuestionCount(jobsDB, jobs[0].ID)
 			}
-			if qc < 3 {
+			if qc < 3 && !agentCfg.AutoResolveQuestions {
 				log.Printf("[runGrouped] spec profile asked a clarification question")
 				if len(jobs) > 0 {
 					storage.SetJobAwaitingInput(jobsDB, jobs[0].ID, specOut)
@@ -389,7 +397,40 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 				}
 				return
 			}
-			log.Printf("[runGrouped] spec asked a question but question limit reached; continuing")
+			// Auto-resolve: attempt to answer from codebase context instead of pausing.
+			newCount, _ := storage.IncrementQuestionCount(jobsDB, jobs[0].ID)
+			resolved, err := autoResolveSpecQuestion(ctx, bot, chatID, jobs[0].Provider, agentName, agentModel, sharedWorkspace, specOut, agentCfg)
+			if err == nil && resolved != "" && len(jobs) > 0 {
+				newBody := jobs[0].IssueBody + fmt.Sprintf("\n\n## Auto-clarification (question #%d)\n\n%s", newCount, resolved)
+				if err := storage.UpdateJobIssueBody(jobsDB, jobs[0].ID, newBody); err != nil {
+					log.Printf("[runGrouped] update body with auto-clarification: %v", err)
+				}
+				// Propagate the clarified body to all jobs in the group.
+				for _, j := range jobs {
+					if j.ID != jobs[0].ID {
+						storage.UpdateJobIssueBody(jobsDB, j.ID, newBody)
+					}
+				}
+				notify(bot, chatID, fmt.Sprintf("🔧 Auto-resolved clarification (question #%d): %s", newCount, agent.ExtractQuestion(specOut)))
+			} else {
+				notify(bot, chatID, fmt.Sprintf("⚠️ Could not auto-resolve clarification (question #%d); proceeding with default assumptions.", newCount))
+			}
+			// Reset profile outputs and re-run the group with the clarification folded into the body.
+			if len(jobs) > 0 {
+				storage.SetJobProfileOutputs(jobsDB, jobs[0].ID, agent.ProfileOutputs{}.Marshal())
+				for _, j := range jobs {
+					storage.SetJobStatus(jobsDB, j.ID, "pending")
+				}
+				storage.ResetConversation(jobsDB, chatID, "telegram")
+				RunGrouped(ctx, jobs[0].GroupID, func() []int64 {
+					ids := make([]int64, 0, len(jobs))
+					for _, j := range jobs {
+						ids = append(ids, j.ID)
+					}
+					return ids
+				}())
+			}
+			return
 		}
 
 		// Post the spec as a comment on the issue before relaying to the next profile.
@@ -435,44 +476,55 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 					log.Printf("[runGrouped] post plan comment: %v", err)
 				}
 			}
-			notify(bot, chatID, fmt.Sprintf("📋 Plan ready across %d repositories. Confirm to proceed, or reply with feedback.\nAuto-continues in 5 minutes.", len(jobs)))
-			kb := tgbotapi.NewInlineKeyboardMarkup(
-				tgbotapi.NewInlineKeyboardRow(
-					tgbotapi.NewInlineKeyboardButtonData("✅ Confirm", "plan:confirm"),
-					tgbotapi.NewInlineKeyboardButtonData("✏️ Request changes", "plan:revise"),
-				),
-			)
-			msg := tgbotapi.NewMessage(chatID, "Choose an action:")
-			msg.ReplyMarkup = kb
-			bot.Send(msg)
-			storage.SetJobStatus(jobsDB, jobs[0].ID, "awaiting_plan_approval")
-			storage.SetConversationState(jobsDB, chatID, "telegram", "await_plan_approval",
-				map[string]interface{}{"job_id": float64(jobs[0].ID), "grouped": true, "group_id": jobs[0].GroupID})
 
-			// Auto-continue after 5 minutes if the user does nothing.
-			go func() {
-				time.Sleep(5 * time.Minute)
-				jj, err := storage.GetJob(jobsDB, jobs[0].ID)
-				if err != nil || jj == nil || jj.Status != "awaiting_plan_approval" {
-					return
-				}
-				log.Printf("[runGrouped] plan approval timed out; auto-continuing")
+			if agentCfg.AutoConfirmPlan {
+				// Fully autonomous: skip the human gate and proceed immediately.
+				notify(bot, chatID, fmt.Sprintf("🤖 Auto-confirming plan across %d repositories and proceeding.", len(jobs)))
 				storage.SetJobStatus(jobsDB, jobs[0].ID, "plan_confirmed")
 				for _, j := range jobs {
 					storage.SetJobStatus(jobsDB, j.ID, "plan_confirmed")
 				}
 				storage.ResetConversation(jobsDB, chatID, "telegram")
-				RunGrouped(context.Background(), jobs[0].GroupID, func() []int64 {
-					ids := make([]int64, 0, len(jobs))
-					for _, j := range jobs {
-						ids = append(ids, j.ID)
-					}
-					return ids
-				}())
-			}()
+			} else {
+				notify(bot, chatID, fmt.Sprintf("📋 Plan ready across %d repositories. Confirm to proceed, or reply with feedback.\nAuto-continues in 5 minutes.", len(jobs)))
+				kb := tgbotapi.NewInlineKeyboardMarkup(
+					tgbotapi.NewInlineKeyboardRow(
+						tgbotapi.NewInlineKeyboardButtonData("✅ Confirm", "plan:confirm"),
+						tgbotapi.NewInlineKeyboardButtonData("✏️ Request changes", "plan:revise"),
+					),
+				)
+				msg := tgbotapi.NewMessage(chatID, "Choose an action:")
+				msg.ReplyMarkup = kb
+				bot.Send(msg)
+				storage.SetJobStatus(jobsDB, jobs[0].ID, "awaiting_plan_approval")
+				storage.SetConversationState(jobsDB, chatID, "telegram", "await_plan_approval",
+					map[string]interface{}{"job_id": float64(jobs[0].ID), "grouped": true, "group_id": jobs[0].GroupID})
 
-			// Stop here; continuation is triggered by the user or the timer above.
-			return
+				// Auto-continue after 5 minutes if the user does nothing.
+				go func() {
+					time.Sleep(5 * time.Minute)
+					jj, err := storage.GetJob(jobsDB, jobs[0].ID)
+					if err != nil || jj == nil || jj.Status != "awaiting_plan_approval" {
+						return
+					}
+					log.Printf("[runGrouped] plan approval timed out; auto-continuing")
+					storage.SetJobStatus(jobsDB, jobs[0].ID, "plan_confirmed")
+					for _, j := range jobs {
+						storage.SetJobStatus(jobsDB, j.ID, "plan_confirmed")
+					}
+					storage.ResetConversation(jobsDB, chatID, "telegram")
+					RunGrouped(context.Background(), jobs[0].GroupID, func() []int64 {
+						ids := make([]int64, 0, len(jobs))
+						for _, j := range jobs {
+							ids = append(ids, j.ID)
+						}
+						return ids
+					}())
+				}()
+
+				// Stop here; continuation is triggered by the user or the timer above.
+				return
+			}
 		}
 	}
 	log.Printf("[runGrouped] plan review gate done; proceeding to task/analyze")
@@ -698,14 +750,14 @@ Write as a human developer would.
 	if v, ok := profileOutputs["qa_fix_iterations"]; ok && v != "" {
 		fmt.Sscanf(v, "%d", &qaIterations)
 	}
-	for agent.IsQAFailure(qaOutput) && qaIterations < agent.QAMaxFixIterations {
+	for agent.IsQAFailure(qaOutput) && qaIterations < agentCfg.QAMaxFixIterations {
 		qaIterations++
 		profileOutputs["qa_fix_iterations"] = fmt.Sprintf("%d", qaIterations)
 		if len(jobs) > 0 {
 			storage.SetJobProfileOutputs(jobsDB, jobs[0].ID, profileOutputs.Marshal())
 		}
 
-		notify(bot, chatID, fmt.Sprintf("🔁 [%d repos] QA found defects; re-running implement (iteration %d/%d)...", len(jobs), qaIterations, agent.QAMaxFixIterations))
+		notify(bot, chatID, fmt.Sprintf("🔁 [%d repos] QA found defects; re-running implement (iteration %d/%d)...", len(jobs), qaIterations, agentCfg.QAMaxFixIterations))
 
 		// Re-run implement phase via the shared closure (multi-repo RunDetached).
 		_, err := runGroupedImplement()
@@ -915,6 +967,16 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 		metrics.Global.TotalDurationMs.Add(time.Since(start).Milliseconds())
 	}()
 
+	// Apply global per-job timeout so a stuck job cannot occupy a slot
+	// indefinitely. When the deadline is exceeded, ctx is cancelled and
+	// subsequent agent/git calls fail with context.DeadlineExceeded,
+	// which routes the job to failJob (retryable by the user).
+	if agentCfg.JobTimeoutMins > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(agentCfg.JobTimeoutMins)*time.Minute)
+		defer cancel()
+	}
+
 	j, err := storage.GetJob(jobsDB, jobID)
 	if err != nil {
 		log.Printf("get job %d: %v", jobID, err)
@@ -1100,7 +1162,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 
 		if agent.IsQuestion(specOut) {
 			qc, _ := storage.GetQuestionCount(jobsDB, jobID)
-			if qc < 3 {
+			if qc < 3 && !agentCfg.AutoResolveQuestions {
 				log.Printf("[runJob %d] spec profile asked a clarification question", jobID)
 				if err := storage.SetJobAwaitingInput(jobsDB, jobID, specOut); err != nil {
 					log.Printf("set awaiting_input: %v", err)
@@ -1117,7 +1179,24 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 				}
 				return
 			}
-			log.Printf("[runJob %d] spec asked a question but question limit reached; continuing", jobID)
+			// Auto-resolve: attempt to answer from codebase context instead of pausing.
+			newCount, _ := storage.IncrementQuestionCount(jobsDB, jobID)
+			resolved, err := autoResolveSpecQuestion(ctx, bot, j.ChatID, j.Provider, j.Agent, j.AgentModel, workspacePath, specOut, agentCfg)
+			if err == nil && resolved != "" {
+				newBody := j.IssueBody + fmt.Sprintf("\n\n## Auto-clarification (question #%d)\n\n%s", newCount, resolved)
+				if err := storage.UpdateJobIssueBody(jobsDB, jobID, newBody); err != nil {
+					log.Printf("[runJob %d] update body with auto-clarification: %v", jobID, err)
+				}
+				notify(bot, j.ChatID, fmt.Sprintf("🔧 [%s] Auto-resolved clarification (question #%d): %s", j.Provider, newCount, agent.ExtractQuestion(specOut)))
+			} else {
+				notify(bot, j.ChatID, fmt.Sprintf("⚠️ [%s] Could not auto-resolve clarification (question #%d); proceeding with default assumptions.", j.Provider, newCount))
+			}
+			// Reset profile outputs and re-run spec with the clarification folded into the body.
+			storage.SetJobProfileOutputs(jobsDB, jobID, agent.ProfileOutputs{}.Marshal())
+			storage.SetJobStatus(jobsDB, jobID, "pending")
+			storage.ResetConversation(jobsDB, j.ChatID, "telegram")
+			Run(ctx, jobID)
+			return
 		}
 	}
 
@@ -1166,6 +1245,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 
 	// Plan review gate: ask user to confirm the plan before proceeding to tasks.
 	// Auto-proceeds after 5 minutes if no response; feedback triggers a spec revision.
+	// When AutoConfirmPlan is set, the gate is bypassed entirely (fully autonomous).
 	if j.Status != "plan_confirmed" {
 		planOut := profileOutputs[string(agent.ProfilePlan)]
 		log.Printf("[runJob %d] plan review gate: planOut len=%d, status=%s", jobID, len(planOut), j.Status)
@@ -1177,36 +1257,44 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 		} else {
 			notify(bot, j.ChatID, fmt.Sprintf("⚠️ [%s] Plan phase produced no output.", j.Provider))
 		}
-		notify(bot, j.ChatID, fmt.Sprintf("📋 [%s] Plan ready. Confirm to proceed, or reply with feedback to revise the spec.\nAuto-continues in 5 minutes.", j.Provider))
-		kb := tgbotapi.NewInlineKeyboardMarkup(
-			tgbotapi.NewInlineKeyboardRow(
-				tgbotapi.NewInlineKeyboardButtonData("✅ Confirm", "plan:confirm"),
-				tgbotapi.NewInlineKeyboardButtonData("✏️ Request changes", "plan:revise"),
-			),
-		)
-		msg := tgbotapi.NewMessage(j.ChatID, "Choose an action:")
-		msg.ReplyMarkup = kb
-		bot.Send(msg)
-		storage.SetJobStatus(jobsDB, jobID, "awaiting_plan_approval")
-		storage.SetConversationState(jobsDB, j.ChatID, "telegram", "await_plan_approval",
-			map[string]interface{}{"job_id": jobID})
 
-		// Auto-continue after 5 minutes if the user does nothing.
-		go func() {
-			time.Sleep(5 * time.Minute)
-			jj, err := storage.GetJob(jobsDB, jobID)
-			if err != nil || jj == nil || jj.Status != "awaiting_plan_approval" {
-				return
-			}
-			log.Printf("[runJob %d] plan approval timed out; auto-continuing", jobID)
+		if agentCfg.AutoConfirmPlan {
+			// Fully autonomous: skip the human gate and proceed immediately.
+			notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] Auto-confirming plan and proceeding to implementation.", j.Provider))
 			storage.SetJobStatus(jobsDB, jobID, "plan_confirmed")
-			storage.ResetConversation(jobsDB, jj.ChatID, "telegram")
-			Run(context.Background(), jobID)
-		}()
+			storage.ResetConversation(jobsDB, j.ChatID, "telegram")
+		} else {
+			notify(bot, j.ChatID, fmt.Sprintf("📋 [%s] Plan ready. Confirm to proceed, or reply with feedback to revise the spec.\nAuto-continues in 5 minutes.", j.Provider))
+			kb := tgbotapi.NewInlineKeyboardMarkup(
+				tgbotapi.NewInlineKeyboardRow(
+					tgbotapi.NewInlineKeyboardButtonData("✅ Confirm", "plan:confirm"),
+					tgbotapi.NewInlineKeyboardButtonData("✏️ Request changes", "plan:revise"),
+				),
+			)
+			msg := tgbotapi.NewMessage(j.ChatID, "Choose an action:")
+			msg.ReplyMarkup = kb
+			bot.Send(msg)
+			storage.SetJobStatus(jobsDB, jobID, "awaiting_plan_approval")
+			storage.SetConversationState(jobsDB, j.ChatID, "telegram", "await_plan_approval",
+				map[string]interface{}{"job_id": jobID})
 
-		// Stop here; continuation is triggered by the user (button/text) or the
-		// auto-continue timer above.
-		return
+			// Auto-continue after 5 minutes if the user does nothing.
+			go func() {
+				time.Sleep(5 * time.Minute)
+				jj, err := storage.GetJob(jobsDB, jobID)
+				if err != nil || jj == nil || jj.Status != "awaiting_plan_approval" {
+					return
+				}
+				log.Printf("[runJob %d] plan approval timed out; auto-continuing", jobID)
+				storage.SetJobStatus(jobsDB, jobID, "plan_confirmed")
+				storage.ResetConversation(jobsDB, jj.ChatID, "telegram")
+				Run(context.Background(), jobID)
+			}()
+
+			// Stop here; continuation is triggered by the user (button/text) or the
+			// auto-continue timer above.
+			return
+		}
 	}
 	log.Printf("[runJob %d] plan review gate done; proceeding to task/analyze", jobID)
 	notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] proceeding to task breakdown...", j.Provider))
@@ -1350,12 +1438,12 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	if v, ok := profileOutputs["qa_fix_iterations"]; ok && v != "" {
 		fmt.Sscanf(v, "%d", &qaIterations)
 	}
-	for agent.IsQAFailure(qaOutput) && qaIterations < agent.QAMaxFixIterations {
+	for agent.IsQAFailure(qaOutput) && qaIterations < agentCfg.QAMaxFixIterations {
 		qaIterations++
 		profileOutputs["qa_fix_iterations"] = fmt.Sprintf("%d", qaIterations)
 		storage.SetJobProfileOutputs(jobsDB, jobID, profileOutputs.Marshal())
 
-		notify(bot, j.ChatID, fmt.Sprintf("🔁 [%s] QA found defects; re-running implement (iteration %d/%d)...", j.Provider, qaIterations, agent.QAMaxFixIterations))
+		notify(bot, j.ChatID, fmt.Sprintf("🔁 [%s] QA found defects; re-running implement (iteration %d/%d)...", j.Provider, qaIterations, agentCfg.QAMaxFixIterations))
 
 		// Re-run implement phase.
 		basePrompt := agent.BuildPrompt(j.IssueTitle, j.IssueURL, j.IssueBody, filepath.Base(knowledgePath))
@@ -1750,4 +1838,37 @@ func ChmodWorkspace(path string) error {
 		}
 		return os.Chmod(p, 0666)
 	})
+}
+
+// autoResolveSpecQuestion attempts to answer a clarification question raised
+// by the spec phase, using the codebase as context. It returns the agent's
+// answer (without the "ASSUMPTION:" prefix) or an error.
+func autoResolveSpecQuestion(ctx context.Context, bot *tgbotapi.BotAPI, chatID int64, providerName, agentName, model, workspacePath, questionText string, cfg *agent.Config) (string, error) {
+	if workspacePath == "" {
+		return "", fmt.Errorf("no workspace path")
+	}
+	prompt := fmt.Sprintf(`You are a senior software engineer. The spec phase asked the following clarification question about an issue:
+
+%s
+
+Repository workspace: %s
+
+Answer this question with a reasonable assumption based on the codebase. Look at the repository structure, existing code patterns, naming conventions, and configuration files to make an informed decision.
+
+Output ONLY your answer, starting with exactly:
+ASSUMPTION: <your concise answer>
+
+Do not ask follow-up questions. Do not say you need more information. Make a reasonable default assumption and state it clearly.
+`, questionText, workspacePath)
+
+	output, err := agent.RunProfileAgent(ctx, agent.ProfileImplement, agentName, model, workspacePath, prompt, cfg)
+	if err != nil {
+		return "", err
+	}
+	output = strings.TrimSpace(output)
+	// Strip the "ASSUMPTION:" prefix if present.
+	if strings.HasPrefix(strings.ToUpper(output), "ASSUMPTION:") {
+		output = strings.TrimSpace(output[len("ASSUMPTION:"):])
+	}
+	return output, nil
 }
