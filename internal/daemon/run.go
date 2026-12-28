@@ -157,6 +157,7 @@ func Run(cfgPath string) {
 		AutoResolveQuestions:   cfg.AutoResolveQuestions,
 		QAMaxFixIterations:     cfg.QAMaxFixIterations,
 		JobTimeoutMins:         cfg.JobTimeoutMins,
+		PhaseModels:            cfg.PhaseModels,
 	}
 	job.InitScheduler(db, b.API, agentCfg, cfg.WorkspaceDir, cfg.MaxConcurrentJobs, cfg.QuietHoursStart, cfg.QuietHoursEnd, cfg.OllamaURL)
 	job.StartLabelPoller(ctx, db, b.API, agentCfg, cfg)

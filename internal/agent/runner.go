@@ -40,8 +40,22 @@ type Config struct {
 	// JobTimeoutMins is the global per-job execution timeout. Jobs exceeding
 	// it are cancelled and failed (to be retried by the user).
 	JobTimeoutMins int
+	// PhaseModels maps profile names (spec, plan, implement, qa, ...) to the
+	// model to use for that phase. Empty means fall back to the job's default
+	// model.
+	PhaseModels map[string]string
 }
 
+// ModelForPhase returns the model to use for the given profile phase, falling
+// back to defaultModel when no phase-specific override is configured.
+func ModelForPhase(phase Profile, defaultModel string, phaseModels map[string]string) string {
+	if phaseModels != nil {
+		if m, ok := phaseModels[string(phase)]; ok && m != "" {
+			return m
+		}
+	}
+	return defaultModel
+}
 // AgentRunner defines the interface for executing a provider command.
 type AgentRunner interface {
 	Name() string

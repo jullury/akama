@@ -33,8 +33,9 @@ type Config struct {
 	TriggerLabel     string             `yaml:"trigger_label"`
 	AutoConfirmPlan        bool   `yaml:"auto_confirm_plan"`
 	AutoResolveQuestions   bool   `yaml:"auto_resolve_questions"`
-	QAMaxFixIterations     int    `yaml:"qa_max_fix_iterations"`
-	JobTimeoutMins         int    `yaml:"job_timeout_mins"`
+	QAMaxFixIterations     int            `yaml:"qa_max_fix_iterations"`
+	JobTimeoutMins         int            `yaml:"job_timeout_mins"`
+	PhaseModels            map[string]string `yaml:"phase_models"`
 }
 
 func (c *Config) GetAPIKey(provider string) string {
@@ -82,6 +83,7 @@ func DefaultConfig() *Config {
 		AutoResolveQuestions: true,
 		QAMaxFixIterations:   5,
 		JobTimeoutMins:       120,
+		PhaseModels:          make(map[string]string),
 	}
 }
 

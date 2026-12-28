@@ -359,7 +359,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 	// Spec profile (may ask clarifying questions).
 	if _, ok := profileOutputs[string(agent.ProfileSpec)]; !ok {
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileSpec.DisplayName()))
-		specOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileSpec, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileSpec, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		specOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileSpec, agentName, agent.ModelForPhase(agent.ProfileSpec, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileSpec, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", agent.ProfileSpec, err)
 			for _, j := range jobs {
@@ -447,7 +447,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 	// Plan profile (run if not already completed).
 	if _, ok := profileOutputs[string(agent.ProfilePlan)]; !ok {
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfilePlan.DisplayName()))
-		planOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfilePlan, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfilePlan, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		planOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfilePlan, agentName, agent.ModelForPhase(agent.ProfilePlan, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfilePlan, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", agent.ProfilePlan, err)
 			for _, j := range jobs {
@@ -537,7 +537,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 	for !agent.IsValidPlan(planOut) && retries < 2 {
 		retries++
 		notify(bot, chatID, fmt.Sprintf("⚠️ Plan output invalid (attempt %d); re-running plan phase...", retries))
-		newOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfilePlan, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfilePlan, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		newOut, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfilePlan, agentName, agent.ModelForPhase(agent.ProfilePlan, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfilePlan, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runGrouped] plan profile retry failed: %v", err)
 			break
@@ -564,7 +564,7 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 			continue
 		}
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), prof.DisplayName()))
-		out, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", prof, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(prof, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		out, err := runProfileWithHeartbeat(ctx, bot, chatID, "group", prof, agentName, agent.ModelForPhase(prof, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(prof, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", prof, err)
 			out = fmt.Sprintf("phase %s failed: %v", prof, err)
@@ -645,7 +645,7 @@ Write as a human developer would.
 
 		agentErr := withRetry(ctx, "agent run", 3, func() error {
 			var e error
-			rawOutput, e = agent.RunDetached(ctx, agentName, agentModel, sharedWorkspace, promptPath, agentCfg, func(p *os.Process) {
+			rawOutput, e = agent.RunDetached(ctx, agentName, agent.ModelForPhase(agent.ProfileImplement, agentModel, agentCfg.PhaseModels), sharedWorkspace, promptPath, agentCfg, func(p *os.Process) {
 				agentProcMu.Lock()
 				agentProc = p
 				agentProcMu.Unlock()
@@ -712,7 +712,7 @@ Write as a human developer would.
 	// Converge phase.
 	if _, ok := profileOutputs[string(agent.ProfileConverge)]; !ok {
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileConverge.DisplayName()))
-		convergeOut, _ := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileConverge, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileConverge, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		convergeOut, _ := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileConverge, agentName, agent.ModelForPhase(agent.ProfileConverge, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileConverge, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		profileOutputs[string(agent.ProfileConverge)] = convergeOut
 		priorOutputs += "\n## converge\n" + convergeOut
 		if len(jobs) > 0 {
@@ -728,7 +728,7 @@ Write as a human developer would.
 	if _, ok := profileOutputs[string(agent.ProfileQA)]; !ok {
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileQA.DisplayName()))
 		var qaErr error
-		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileQA, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileQA, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileQA, agentName, agent.ModelForPhase(agent.ProfileQA, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileQA, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if qaErr != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", agent.ProfileQA, qaErr)
 			for _, j := range jobs {
@@ -770,7 +770,7 @@ Write as a human developer would.
 
 		// Re-run converge.
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileConverge.DisplayName()))
-		convergeOut, convErr := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileConverge, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileConverge, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		convergeOut, convErr := runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileConverge, agentName, agent.ModelForPhase(agent.ProfileConverge, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileConverge, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if convErr != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", agent.ProfileConverge, convErr)
 			for _, j := range jobs {
@@ -787,7 +787,7 @@ Write as a human developer would.
 		// Re-run QA.
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileQA.DisplayName()))
 		var qaErr error
-		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileQA, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileQA, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileQA, agentName, agent.ModelForPhase(agent.ProfileQA, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileQA, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		if qaErr != nil {
 			log.Printf("[runGrouped] profile %s failed: %v", agent.ProfileQA, qaErr)
 			for _, j := range jobs {
@@ -815,7 +815,7 @@ Write as a human developer would.
 	reviewOutput := profileOutputs[string(agent.ProfileReviewer)]
 	if _, ok := profileOutputs[string(agent.ProfileReviewer)]; !ok {
 		notify(bot, chatID, fmt.Sprintf("🤖 [%d repos] running: %s", len(jobs), agent.ProfileReviewer.DisplayName()))
-		reviewOutput, _ = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileReviewer, agentName, agentModel, sharedWorkspace, agent.ProfilePrompt(agent.ProfileReviewer, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
+		reviewOutput, _ = runProfileWithHeartbeat(ctx, bot, chatID, "group", agent.ProfileReviewer, agentName, agent.ModelForPhase(agent.ProfileReviewer, agentModel, agentCfg.PhaseModels), sharedWorkspace, agent.ProfilePrompt(agent.ProfileReviewer, issueTitle, issueBody, sharedWorkspace, priorOutputs), agentCfg)
 		profileOutputs[string(agent.ProfileReviewer)] = reviewOutput
 		if len(jobs) > 0 {
 			storage.SetJobProfileOutputs(jobsDB, jobs[0].ID, profileOutputs.Marshal())
@@ -1137,7 +1137,8 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	// Spec profile (may ask clarifying questions).
 	if _, ok := profileOutputs[string(agent.ProfileSpec)]; !ok {
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileSpec.DisplayName()))
-		specOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileSpec, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileSpec, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		specModel := agent.ModelForPhase(agent.ProfileSpec, j.AgentModel, agentCfg.PhaseModels)
+		specOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileSpec, j.Agent, specModel, workspacePath, agent.ProfilePrompt(agent.ProfileSpec, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runJob %d] profile %s failed: %v", jobID, agent.ProfileSpec, err)
 			metrics.Global.Failed.Add(1)
@@ -1201,9 +1202,11 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	}
 
 	// Plan profile (run if not already completed).
+	planModel := j.AgentModel
 	if _, ok := profileOutputs[string(agent.ProfilePlan)]; !ok {
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfilePlan.DisplayName()))
-		planOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfilePlan, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfilePlan, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		planModel = agent.ModelForPhase(agent.ProfilePlan, j.AgentModel, agentCfg.PhaseModels)
+		planOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfilePlan, j.Agent, planModel, workspacePath, agent.ProfilePrompt(agent.ProfilePlan, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runJob %d] profile %s failed: %v", jobID, agent.ProfilePlan, err)
 			metrics.Global.Failed.Add(1)
@@ -1225,7 +1228,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	for !agent.IsValidPlan(planOut) && retries < 2 {
 		retries++
 		notify(bot, j.ChatID, fmt.Sprintf("⚠️ [%s] Plan output invalid (attempt %d); re-running plan phase...", j.Provider, retries))
-		newOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfilePlan, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfilePlan, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		newOut, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfilePlan, j.Agent, planModel, workspacePath, agent.ProfilePrompt(agent.ProfilePlan, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runJob %d] plan profile retry failed: %v", jobID, err)
 			break
@@ -1305,7 +1308,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 			continue
 		}
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, prof.DisplayName()))
-		out, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, prof, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(prof, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		out, err := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, prof, j.Agent, agent.ModelForPhase(prof, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(prof, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if err != nil {
 			log.Printf("[runJob %d] profile %s failed: %v", jobID, prof, err)
 			out = fmt.Sprintf("phase %s failed: %v", prof, err)
@@ -1359,7 +1362,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 
 		agentErr := withRetry(ctx, "agent run", 3, func() error {
 			var e error
-			rawOutput, e = agent.RunDetached(ctx, j.Agent, j.AgentModel, workspacePath, promptPath, agentCfg, func(p *os.Process) {
+			rawOutput, e = agent.RunDetached(ctx, j.Agent, agent.ModelForPhase(agent.ProfileImplement, j.AgentModel, agentCfg.PhaseModels), workspacePath, promptPath, agentCfg, func(p *os.Process) {
 				agentProcMu.Lock()
 				agentProc = p
 				agentProcMu.Unlock()
@@ -1409,7 +1412,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	// Converge phase.
 	if _, ok := profileOutputs[string(agent.ProfileConverge)]; !ok {
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileConverge.DisplayName()))
-		convergeOut, _ := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileConverge, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileConverge, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		convergeOut, _ := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileConverge, j.Agent, agent.ModelForPhase(agent.ProfileConverge, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(agent.ProfileConverge, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		profileOutputs[string(agent.ProfileConverge)] = convergeOut
 		priorOutputs += "\n## converge\n" + convergeOut
 		storage.SetJobProfileOutputs(jobsDB, jobID, profileOutputs.Marshal())
@@ -1420,7 +1423,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	if _, ok := profileOutputs[string(agent.ProfileQA)]; !ok {
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileQA.DisplayName()))
 		var qaErr error
-		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileQA, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileQA, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileQA, j.Agent, agent.ModelForPhase(agent.ProfileQA, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(agent.ProfileQA, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if qaErr != nil {
 			metrics.Global.Failed.Add(1)
 			failJob(jobsDB, bot, j, fmt.Sprintf("QA phase failed: %v", qaErr), workspacePath)
@@ -1485,7 +1488,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 
 		agentErr := withRetry(ctx, "agent run", 3, func() error {
 			var e error
-			rawOutput, e = agent.RunDetached(ctx, j.Agent, j.AgentModel, workspacePath, promptPath2, agentCfg, func(p *os.Process) {
+			rawOutput, e = agent.RunDetached(ctx, j.Agent, agent.ModelForPhase(agent.ProfileImplement, j.AgentModel, agentCfg.PhaseModels), workspacePath, promptPath2, agentCfg, func(p *os.Process) {
 				agentProcMu.Lock()
 				agentProc = p
 				agentProcMu.Unlock()
@@ -1530,7 +1533,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 
 		// Re-run converge.
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileConverge.DisplayName()))
-		convergeOut, convErr := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileConverge, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileConverge, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		convergeOut, convErr := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileConverge, j.Agent, agent.ModelForPhase(agent.ProfileConverge, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(agent.ProfileConverge, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if convErr != nil {
 			metrics.Global.Failed.Add(1)
 			failJob(jobsDB, bot, j, fmt.Sprintf("Converge phase failed: %v", convErr), workspacePath)
@@ -1543,7 +1546,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 		// Re-run QA.
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileQA.DisplayName()))
 		var qaErr error
-		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileQA, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileQA, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		qaOutput, qaErr = runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileQA, j.Agent, agent.ModelForPhase(agent.ProfileQA, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(agent.ProfileQA, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		if qaErr != nil {
 			metrics.Global.Failed.Add(1)
 			failJob(jobsDB, bot, j, fmt.Sprintf("QA phase failed: %v", qaErr), workspacePath)
@@ -1565,7 +1568,7 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 	// Reviewer phase.
 	if _, ok := profileOutputs[string(agent.ProfileReviewer)]; !ok {
 		notify(bot, j.ChatID, fmt.Sprintf("🤖 [%s] running: %s", j.Provider, agent.ProfileReviewer.DisplayName()))
-		reviewOutput, _ := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileReviewer, j.Agent, j.AgentModel, workspacePath, agent.ProfilePrompt(agent.ProfileReviewer, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
+		reviewOutput, _ := runProfileWithHeartbeat(ctx, bot, j.ChatID, j.Provider, agent.ProfileReviewer, j.Agent, agent.ModelForPhase(agent.ProfileReviewer, j.AgentModel, agentCfg.PhaseModels), workspacePath, agent.ProfilePrompt(agent.ProfileReviewer, j.IssueTitle, j.IssueBody, workspacePath, priorOutputs), agentCfg)
 		profileOutputs[string(agent.ProfileReviewer)] = reviewOutput
 		storage.SetJobProfileOutputs(jobsDB, jobID, profileOutputs.Marshal())
 	}
