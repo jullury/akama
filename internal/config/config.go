@@ -31,6 +31,7 @@ type Config struct {
 	QuietHoursEnd    int                `yaml:"quiet_hours_end"`
 	PollIntervalMins int                `yaml:"poll_interval_mins"`
 	TriggerLabel     string             `yaml:"trigger_label"`
+	FullAutonomy     bool               `yaml:"full_autonomy"`
 	AutoConfirmPlan        bool   `yaml:"auto_confirm_plan"`
 	AutoResolveQuestions   bool   `yaml:"auto_resolve_questions"`
 	QAMaxFixIterations     int            `yaml:"qa_max_fix_iterations"`
@@ -84,6 +85,7 @@ func DefaultConfig() *Config {
 		QAMaxFixIterations:   5,
 		JobTimeoutMins:       120,
 		PhaseModels:          make(map[string]string),
+		FullAutonomy:         true,
 	}
 }
 

@@ -44,6 +44,10 @@ type Config struct {
 	// model to use for that phase. Empty means fall back to the job's default
 	// model.
 	PhaseModels map[string]string
+	// FullAutonomy, when true, forces AutoConfirmPlan and AutoResolveQuestions
+	// to true regardless of their individual settings. It is a master switch
+	// for fully autonomous operation.
+	FullAutonomy bool
 }
 
 // ModelForPhase returns the model to use for the given profile phase, falling
