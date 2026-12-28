@@ -55,8 +55,6 @@ jobs:
             goarch: amd64
           - goos: darwin
             goarch: arm64
-          - goos: windows
-            goarch: amd64
 
     steps:
       - uses: actions/checkout@v4
@@ -66,15 +64,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-
-      - name: Set binary suffix
-        id: suffix
-        run: |
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            echo "ext=.exe" >> $GITHUB_OUTPUT
-          else
-            echo "ext=" >> $GITHUB_OUTPUT
-          fi
 
       - name: Build binary
         env:
@@ -92,10 +81,10 @@ jobs:
               -X github.com/jullury/akama/internal/config.BuildPlatform=${{ matrix.goos }}/${{ matrix.goarch }} \
               -X github.com/jullury/akama/internal/config.GitHubClientID=$GITHUB_CLIENT_ID \
               -X github.com/jullury/akama/internal/config.GitLabClientID=$GITLAB_CLIENT_ID" \
-            -o "akama-${{ matrix.goos }}-${{ matrix.goarch }}${{ steps.suffix.outputs.ext }}" .
+            -o "akama-${{ matrix.goos }}-${{ matrix.goarch }}" .
 
       - name: Upload binary to release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.release.outputs.version }}
-        run: gh release upload "v$VERSION" "akama-${{ matrix.goos }}-${{ matrix.goarch }}${{ steps.suffix.outputs.ext }}" --clobber
+        run: gh release upload "v$VERSION" "akama-${{ matrix.goos }}-${{ matrix.goarch }}" --clobber
