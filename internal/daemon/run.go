@@ -148,6 +148,16 @@ func Run(cfgPath string) {
 	}()
 
 	opencodeEnv, _ := storage.GetOpenCodeEnvVars(db)
+	// Merge in providers configured on the host (e.g. NVIDIA, Google) so
+	// agents use the host's OpenCode configuration without requiring the
+	// user to re-enter API keys through Telegram. DB-stored providers take
+	// precedence over host-detected ones.
+	hostEnv := agent.HostOpenCodeProviders()
+	for k, v := range hostEnv {
+		if _, ok := opencodeEnv[k]; !ok {
+			opencodeEnv[k] = v
+		}
+	}
 	agentCfg := &agent.Config{
 		APIKeys:           cfg.APIKeys,
 		TimeoutMins:       cfg.AgentTimeoutMins,
