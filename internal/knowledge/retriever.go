@@ -125,3 +125,70 @@ func cosineSimilarity(a, b []float32) float64 {
 	}
 	return dot / (math.Sqrt(na) * math.Sqrt(nb))
 }
+
+// HasAlreadyFixedSimilar checks whether a very similar issue has already been
+// successfully resolved (status done or pr_created). Returns the matching job
+// and its similarity score when found above the threshold.
+func HasAlreadyFixedSimilar(ctx context.Context, db *sql.DB, ollamaURL string, text string, repoURL string, threshold float64) (*storage.Job, float64, error) {
+	if ollamaURL == "" {
+		return nil, 0, nil
+	}
+
+	queryEmb, err := getEmbedding(ctx, ollamaURL, text)
+	if err != nil || queryEmb == nil {
+		return nil, 0, nil
+	}
+
+	rows, err := db.QueryContext(ctx, `
+		SELECT je.job_id, je.embedding, j.status, j.repo_url
+		FROM job_embeddings je
+		JOIN jobs j ON j.id = je.job_id
+		WHERE j.status IN ('done', 'pr_created')
+	`)
+	if err != nil {
+		return nil, 0, nil
+	}
+	defer rows.Close()
+
+	type cand struct {
+		jobID   int64
+		emb     []float32
+		status  string
+		repoURL string
+	}
+	var cands []cand
+	for rows.Next() {
+		var jobID int64
+		var embJSON, status, repo string
+		if err := rows.Scan(&jobID, &embJSON, &status, &repo); err != nil {
+			continue
+		}
+		var emb []float32
+		if err := json.Unmarshal([]byte(embJSON), &emb); err != nil || len(emb) == 0 {
+			continue
+		}
+		cands = append(cands, cand{jobID: jobID, emb: emb, status: status, repoURL: repo})
+	}
+
+	var best *storage.Job
+	var bestScore float64
+	for _, c := range cands {
+		if repoURL != "" && c.repoURL != repoURL {
+			continue
+		}
+		s := cosineSimilarity(queryEmb, c.emb)
+		if s > threshold && s > bestScore {
+			bestScore = s
+			j, err := storage.GetJob(db, c.jobID)
+			if err != nil || j == nil {
+				continue
+			}
+			best = j
+		}
+	}
+
+	if best == nil {
+		return nil, 0, nil
+	}
+	return best, bestScore, nil
+}

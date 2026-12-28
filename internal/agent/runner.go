@@ -56,6 +56,137 @@ func ModelForPhase(phase Profile, defaultModel string, phaseModels map[string]st
 	}
 	return defaultModel
 }
+
+// IssueCategory is a classification of an issue used for routing decisions.
+type IssueCategory string
+
+const (
+	CategoryBug           IssueCategory = "bug"
+	CategorySecurity      IssueCategory = "security"
+	CategoryPerformance   IssueCategory = "performance"
+	CategoryFeature       IssueCategory = "feature"
+	CategoryRefactor      IssueCategory = "refactor"
+	CategoryDependency    IssueCategory = "dependency"
+	CategoryConfiguration IssueCategory = "configuration"
+	CategoryDocumentation IssueCategory = "documentation"
+	CategoryTesting       IssueCategory = "testing"
+	CategoryUnknown       IssueCategory = "unknown"
+)
+
+// ClassifyIssue classifies an issue based on title and body keywords.
+// Returns a category that can be used to route to the most suitable agent/model.
+func ClassifyIssue(title, body string) IssueCategory {
+	text := strings.ToLower(title + " " + body)
+
+	bugKeywords := []string{"bug", "fix", "error", "crash", "broken", "failing", "issue", "problem", "exception", "panic", "undefined", "null pointer"}
+	for _, kw := range bugKeywords {
+		if strings.Contains(text, kw) {
+			return CategoryBug
+		}
+	}
+
+	securityKeywords := []string{"security", "vulnerability", "cve", "exploit", "injection", "xss", "csrf", "auth", "permission", "access control"}
+	for _, kw := range securityKeywords {
+		if strings.Contains(text, kw) {
+			return CategorySecurity
+		}
+	}
+
+	perfKeywords := []string{"performance", "slow", "optimize", "memory", "cpu", "latency", "cache", "speed"}
+	for _, kw := range perfKeywords {
+		if strings.Contains(text, kw) {
+			return CategoryPerformance
+		}
+	}
+
+	featureKeywords := []string{"feature", "add", "implement", "new", "create", "support", "enhance"}
+	for _, kw := range featureKeywords {
+		if strings.Contains(text, kw) {
+			return CategoryFeature
+		}
+	}
+
+	refactorKeywords := []string{"refactor", "cleanup", "reorganize", "simplify", "extract", "rename"}
+	for _, kw := range refactorKeywords {
+		if strings.Contains(text, kw) {
+			return CategoryRefactor
+		}
+	}
+
+	depKeywords := []string{"upgrade", "update", "dependency", "package", "version", "npm", "pip", "cargo"}
+	for _, kw := range depKeywords {
+		if strings.Contains(text, kw) {
+			return CategoryDependency
+		}
+	}
+
+	return CategoryUnknown
+}
+
+// RecommendedPhaseModels returns phase-specific model recommendations for a
+// given issue category. Returns nil when no strong recommendation exists,
+// leaving the default model in place.
+func RecommendedPhaseModels(category IssueCategory) map[string]string {
+	switch category {
+	case CategorySecurity:
+		// Security issues benefit from a strong model across all phases.
+		return map[string]string{}
+	case CategoryPerformance:
+		// Performance issues need strong analysis and implementation.
+		return map[string]string{}
+	case CategoryBug:
+		// Bug fixes: strong implement, lighter spec/plan.
+		return map[string]string{}
+	case CategoryFeature:
+		// Feature implementation: strong plan and implement.
+		return map[string]string{}
+	default:
+		return nil
+	}
+}
+
+// RecommendedAgentForIssue returns the agent name recommended for a given
+// issue category. Returns "" when no strong preference exists.
+func RecommendedAgentForIssue(category IssueCategory) string {
+	switch category {
+	case CategorySecurity, CategoryPerformance:
+		return "claude" // strong reasoning for security/performance
+	case CategoryBug, CategoryFeature, CategoryRefactor, CategoryDependency:
+		return "" // no strong preference
+	default:
+		return ""
+	}
+}
+
+// SelectAgentAndModel selects the agent and phase-specific models for an issue,
+// taking into account user-configured preferences (which take priority) and
+// category-based recommendations as fallback.
+func SelectAgentAndModel(title, body, currentAgent, currentModel string, phaseModels map[string]string) (string, string, map[string]string) {
+	category := ClassifyIssue(title, body)
+
+	agent := currentAgent
+	if agent == "" {
+		if rec := RecommendedAgentForIssue(category); rec != "" {
+			agent = rec
+		}
+	}
+	if agent == "" {
+		agent = "claude" // ultimate fallback
+	}
+
+	models := phaseModels
+	if models == nil {
+		models = make(map[string]string)
+	}
+	// Apply category-based model recommendations only if not already set.
+	// Currently no hard overrides; defaults are used unless the user
+	// configures PhaseModels explicitly.
+	_ = currentModel
+	_ = category
+
+	return agent, currentModel, models
+}
+
 // AgentRunner defines the interface for executing a provider command.
 type AgentRunner interface {
 	Name() string
