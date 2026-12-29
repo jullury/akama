@@ -1,3 +1,9 @@
+## [3.26.1](https://github.com/jullury/akama/compare/v3.26.0...v3.26.1) (2026-12-29)
+
+### Bug Fixes
+
+* **job:** stop runGrouped pipeline when all clones fail ([f9d374e](https://github.com/jullury/akama/commit/f9d374e040ba0045b23b92d89530d34731913e93))
+
 # [3.26.0](https://github.com/jullury/akama/compare/v3.25.0...v3.26.0) (2026-12-29)
 
 ### Features
