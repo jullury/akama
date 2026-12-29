@@ -9,11 +9,23 @@ import (
 )
 
 // Open opens (and migrates) the SQLite database at dbPath.
+//
+// SQLite is shared across all concurrent job goroutines, so writes are
+// serialized through a single connection (SetMaxOpenConns(1)) and a busy
+// timeout is set so a writer waits for the lock instead of immediately
+// returning SQLITE_BUSY. WAL mode allows readers to proceed concurrently
+// with a single writer.
 func Open(dbPath string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dbPath)
+	dsn := dbPath + "?_busy_timeout=30000&_journal_mode=WAL&_foreign_keys=on"
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
+	// SQLite (modernc.org/sqlite) handles writes best through a single
+	// serialized connection; multiple concurrent write connections collide
+	// and produce SQLITE_BUSY errors under concurrent job execution.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("ping db: %w", err)
 	}
@@ -25,10 +37,13 @@ func Open(dbPath string) (*sql.DB, error) {
 
 // OpenNoMigrate opens the SQLite database at dbPath without running migrations.
 func OpenNoMigrate(dbPath string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dbPath)
+	dsn := dbPath + "?_busy_timeout=30000&_journal_mode=WAL&_foreign_keys=on"
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("ping db: %w", err)
 	}
