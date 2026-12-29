@@ -1,3 +1,9 @@
+# [3.26.0](https://github.com/jullury/akama/compare/v3.25.0...v3.26.0) (2026-12-29)
+
+### Features
+
+* auto-install mise during init and update ([ee8f4f2](https://github.com/jullury/akama/commit/ee8f4f2383baf4ea8d12403b39b67da82d7669b9))
+
 # [3.25.0](https://github.com/jullury/akama/compare/v3.24.1...v3.25.0) (2026-12-29)
 
 ### Bug Fixes
