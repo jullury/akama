@@ -428,13 +428,16 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 				notify(bot, chatID, fmt.Sprintf("⚠️ Could not auto-resolve clarification (question #%d); proceeding with default assumptions.", newCount))
 			}
 			// Reset profile outputs and re-run the group with the clarification folded into the body.
+			// Use context.Background() so the recursive group run is not killed when
+			// this runGrouped returns and its deferred cancel() fires (same context
+			// cancellation cascade as the single-job path above).
 			if len(jobs) > 0 {
 				storage.SetJobProfileOutputs(jobsDB, jobs[0].ID, agent.ProfileOutputs{}.Marshal())
 				for _, j := range jobs {
 					storage.SetJobStatus(jobsDB, j.ID, "pending")
 				}
 				storage.ResetConversation(jobsDB, chatID, "telegram")
-				RunGrouped(ctx, jobs[0].GroupID, func() []int64 {
+				RunGrouped(context.Background(), jobs[0].GroupID, func() []int64 {
 					ids := make([]int64, 0, len(jobs))
 					for _, j := range jobs {
 						ids = append(ids, j.ID)
@@ -1228,10 +1231,13 @@ func runJob(ctx context.Context, jobID int64, jobsDB *sql.DB, bot *tgbotapi.BotA
 				notify(bot, j.ChatID, fmt.Sprintf("⚠️ [%s] Could not auto-resolve clarification (question #%d); proceeding with default assumptions.", j.Provider, newCount))
 			}
 			// Reset profile outputs and re-run spec with the clarification folded into the body.
+			// Use context.Background() so the recursive job is not killed when this
+			// runJob returns and its deferred cancel() fires (which would cancel
+			// the ctx passed to Run() and cascade "context canceled" to the new run).
 			storage.SetJobProfileOutputs(jobsDB, jobID, agent.ProfileOutputs{}.Marshal())
 			storage.SetJobStatus(jobsDB, jobID, "pending")
 			storage.ResetConversation(jobsDB, j.ChatID, "telegram")
-			Run(ctx, jobID)
+			Run(context.Background(), jobID)
 			return
 		}
 	}
