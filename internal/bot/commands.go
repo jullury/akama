@@ -222,6 +222,30 @@ func (b *Bot) handleConfig(chatID int64) {
 	msg := tgbotapi.NewMessage(chatID, text)
 	msg.ReplyMarkup = keyboard
 	b.API.Send(msg)
+
+	// Pré-charge les listes de modèles des deux agents en arrière-plan
+	// pour que le sélecteur de modèle soit instantané à l'ouverture.
+	go prefetchModelLists(chatID, b.agentConfig(chatID))
+}
+
+// prefetchModelLists récupère et met en cache la liste complète des modèles
+// pour claude et opencode, afin que le sélecteur serve les pages depuis le
+// cache sans avoir à appeler l'API à la volée.
+func prefetchModelLists(chatID int64, cfg *agent.Config) {
+	for _, agentName := range []string{"claude", "opencode"} {
+		key := fmt.Sprintf("%d:%s", chatID, agentName)
+		modelListMu.RLock()
+		_, ok := modelListCache[key]
+		modelListMu.RUnlock()
+		if ok {
+			continue // déjà en cache
+		}
+		models := agent.FetchModels(agentName, cfg)
+		modelListMu.Lock()
+		modelListCache[key] = models
+		modelListMu.Unlock()
+		log.Printf("prefetched %d models for %s (chat %d)", len(models), agentName, chatID)
+	}
 }
 
 func (b *Bot) sendOpenCodeProviderList(chatID int64) {
