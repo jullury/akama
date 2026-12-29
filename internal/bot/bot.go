@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
@@ -14,10 +15,12 @@ import (
 )
 
 type Bot struct {
-	API    *tgbotapi.BotAPI
-	JobsDB *sql.DB
-	Config *config.Config
-	ctx    context.Context
+	API           *tgbotapi.BotAPI
+	JobsDB        *sql.DB
+	Config        *config.Config
+	ctx           context.Context
+	deviceMu      sync.Mutex
+	deviceCancels map[int64]context.CancelFunc
 }
 
 func New(token string) (*Bot, error) {
@@ -112,7 +115,30 @@ func New(token string) (*Bot, error) {
 			"Set it via env or bake it in at build time (-ldflags -X ...GitLabClientID).")
 	}
 
-	return &Bot{API: api}, nil
+	return &Bot{
+		API:           api,
+		deviceCancels: make(map[int64]context.CancelFunc),
+	}, nil
+}
+
+// setDeviceCancel registers a cancel function for an in-flight device-flow poll
+// for the given chat, replacing any previous one.
+func (b *Bot) setDeviceCancel(chatID int64, cancel context.CancelFunc) {
+	b.deviceMu.Lock()
+	defer b.deviceMu.Unlock()
+	b.deviceCancels[chatID] = cancel
+}
+
+// popDeviceCancel returns and removes the cancel function for the given chat,
+// if any.
+func (b *Bot) popDeviceCancel(chatID int64) (context.CancelFunc, bool) {
+	b.deviceMu.Lock()
+	defer b.deviceMu.Unlock()
+	cancel, ok := b.deviceCancels[chatID]
+	if ok {
+		delete(b.deviceCancels, chatID)
+	}
+	return cancel, ok
 }
 
 func (b *Bot) RunCtx(ctx context.Context) {

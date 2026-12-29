@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -205,6 +206,10 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 	case strings.HasPrefix(text, "/skills"):
 		b.handleSkills(chatID)
 	case strings.HasPrefix(text, "/cancel"):
+		// Stop any in-flight device-flow (OAuth) polling for this chat.
+		if cancel, ok := b.popDeviceCancel(chatID); ok {
+			cancel()
+		}
 		storage.ResetConversation(b.JobsDB, chatID, "telegram")
 		b.send(chatID, "Conversation reset.")
 	case strings.HasPrefix(text, "/users"):
@@ -2668,27 +2673,36 @@ func (b *Bot) startDeviceFlow(chatID int64, p string) {
 			},
 		},
 	}
+	// Derive a cancellable context so /cancel can stop the polling loop.
+	flowCtx, flowCancel := context.WithCancel(b.ctx)
+	b.setDeviceCancel(chatID, flowCancel)
+
 	if _, err := b.API.Send(msg); err != nil {
 		log.Printf("send device flow: %v", err)
 	}
 
-	go b.pollDeviceAuth(chatID, p, clientID, clientSecret, deviceCode, interval, pollFn)
+	go b.pollDeviceAuth(flowCtx, chatID, p, clientID, clientSecret, deviceCode, interval, pollFn)
 }
 
 // maxNetworkErrors is how many consecutive network failures are tolerated during
 // OAuth polling before aborting. Transient outages are retried silently.
 const maxNetworkErrors = 5
 
-func (b *Bot) pollDeviceAuth(chatID int64, p, clientID, clientSecret, deviceCode string, intervalSec int, pollFn func(string, string, string) (string, error, int)) {
+func (b *Bot) pollDeviceAuth(ctx context.Context, chatID int64, p, clientID, clientSecret, deviceCode string, intervalSec int, pollFn func(string, string, string) (string, error, int)) {
 	log.Printf("[pollDeviceAuth] Starting poll for chatID=%d, provider=%s, interval=%ds", chatID, p, intervalSec)
 	interval := intervalSec
 	deadline := time.NewTimer(15 * time.Minute)
 	defer deadline.Stop()
+	// Clean up the registered cancel function when the flow ends for any reason.
+	defer b.popDeviceCancel(chatID)
 
 	pollCount := 0
 	networkErrCount := 0
 	for {
 		select {
+		case <-ctx.Done():
+			log.Printf("[pollDeviceAuth] Authorization cancelled for chatID=%d", chatID)
+			return
 		case <-deadline.C:
 			log.Printf("[pollDeviceAuth] Authorization timed out for chatID=%d", chatID)
 			b.send(chatID, "Authorization timed out. Use /connect to try again.")
