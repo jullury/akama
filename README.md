@@ -81,6 +81,15 @@ If you prefer to use your own OAuth app credentials, [build from source](#buildi
 
 ---
 
+## mise (development toolchain)
+
+Akama uses [mise](https://mise.jdx.dev) to manage its Go and Node.js toolchain versions (defined in `.mise.toml`). If you plan to build Akama from source (`make build`, `make dist`) or run `make setup`, install mise first:
+
+```sh
+curl https://mise.run | sh
+mise install
+```
+
 ## Agent Auto-Installation
 
 `opencode` and `claude` are automatically installed on first use. Akama selects the best method based on your system:
@@ -187,9 +196,12 @@ Logs are written to `<log_dir>/logs/akama-YYYY-MM-DD.log`. Files are rotated dai
 
 ## Building from Source
 
-Requires Go and OAuth app credentials baked in at compile time.
+Requires Go (managed via [mise](#mise-development-toolchain), see `.mise.toml`) and OAuth app credentials baked in at compile time.
 
 ```sh
+# Install Go/Node via mise (one-time)
+mise install
+
 # Clone
 git clone https://github.com/jullury/akama.git
 cd akama

@@ -64,6 +64,10 @@ func runUpdate(cmd *cobra.Command, args []string) {
 
 	fmt.Printf("New version available: %s\n", latest)
 
+	if err := EnsureMise(); err != nil {
+		fmt.Fprintf(os.Stderr, "mise setup: %v\n", err)
+	}
+
 	exePath, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "get executable path: %v\n", err)

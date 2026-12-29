@@ -40,6 +40,10 @@ func runInit(cmd *cobra.Command, args []string) {
 		}
 	}
 
+	if err := EnsureMise(); err != nil {
+		fmt.Fprintf(os.Stderr, "mise setup: %v\n", err)
+	}
+
 	cfg := config.DefaultConfig()
 
 	fmt.Print("Telegram bot token: ")
@@ -151,4 +155,48 @@ func UpdateAgents() {
 		}
 	}
 	fmt.Println("Agent update complete.")
+}
+
+// EnsureMise checks if mise is installed and offers to auto-install it if not.
+// Akama uses mise to manage its Go and Node.js toolchain (see .mise.toml).
+func EnsureMise() error {
+	if _, err := exec.LookPath("mise"); err == nil {
+		return nil
+	}
+
+	fmt.Println("mise is not installed. Akama uses mise to manage its Go and Node.js toolchain (see .mise.toml).")
+	fmt.Print("Auto-install mise now (curl https://mise.run | sh)? (y/N): ")
+	var resp string
+	fmt.Scanln(&resp)
+	if strings.ToLower(resp) != "y" {
+		fmt.Println("Skipping mise installation — install it manually with: curl https://mise.run | sh && mise install")
+		return nil
+	}
+
+	fmt.Print("Installing mise... ")
+	if err := exec.Command("sh", "-c", "curl https://mise.run | sh").Run(); err != nil {
+		fmt.Printf("failed: %v\n", err)
+		return err
+	}
+	fmt.Println("done.")
+
+	// The installer typically places mise in ~/.local/bin; add it to PATH for this session.
+	home, _ := os.UserHomeDir()
+	candidate := filepath.Join(home, ".local", "bin", "mise")
+	if _, err := os.Stat(candidate); err == nil {
+		os.Setenv("PATH", candidate+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+
+	if _, err := exec.LookPath("mise"); err != nil {
+		fmt.Println("mise installed but not found in PATH — restart your shell, then run: mise install")
+		return nil
+	}
+
+	fmt.Print("Running mise install... ")
+	if err := exec.Command("mise", "install").Run(); err != nil {
+		fmt.Printf("failed: %v\n", err)
+		return err
+	}
+	fmt.Println("done.")
+	return nil
 }
