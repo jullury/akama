@@ -1,3 +1,9 @@
+## [3.26.2](https://github.com/jullury/akama/compare/v3.26.1...v3.26.2) (2026-12-29)
+
+### Bug Fixes
+
+* **storage:** prevent SQLITE_BUSY under concurrent job writes ([245517e](https://github.com/jullury/akama/commit/245517e056f0049e16e8a46def1d1f05fcae60f4))
+
 ## [3.26.1](https://github.com/jullury/akama/compare/v3.26.0...v3.26.1) (2026-12-29)
 
 ### Bug Fixes
