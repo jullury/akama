@@ -1,3 +1,9 @@
+## [3.26.3](https://github.com/jullury/akama/compare/v3.26.2...v3.26.3) (2026-12-29)
+
+### Bug Fixes
+
+* **job:** prevent context cancellation cascade on auto-resolve re-run ([8839bdd](https://github.com/jullury/akama/commit/8839bdd9d4555a1a74ccb798471e9e9debb352f9))
+
 ## [3.26.2](https://github.com/jullury/akama/compare/v3.26.1...v3.26.2) (2026-12-29)
 
 ### Bug Fixes
