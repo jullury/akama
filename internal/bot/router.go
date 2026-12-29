@@ -2652,10 +2652,25 @@ func (b *Bot) startDeviceFlow(chatID int64, p string) {
 		return
 	}
 
-	b.send(chatID, fmt.Sprintf(
+	msg := tgbotapi.NewMessage(chatID, fmt.Sprintf(
 		"Open %s and enter the code:\n\n`%s`\n\nI'll notify you once you've authorized.",
 		verificationURI, userCode,
 	))
+	// Native Telegram "copy to clipboard" button so the user doesn't have to
+	// manually select the authorization code.
+	msg.ReplyMarkup = map[string]interface{}{
+		"inline_keyboard": [][]interface{}{
+			{
+				map[string]interface{}{
+					"text":      "📋 Copier le code",
+					"copy_text": map[string]interface{}{"text": userCode},
+				},
+			},
+		},
+	}
+	if _, err := b.API.Send(msg); err != nil {
+		log.Printf("send device flow: %v", err)
+	}
 
 	go b.pollDeviceAuth(chatID, p, clientID, clientSecret, deviceCode, interval, pollFn)
 }
