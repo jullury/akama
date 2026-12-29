@@ -1,3 +1,13 @@
+# [3.25.0](https://github.com/jullury/akama/compare/v3.24.1...v3.25.0) (2026-12-29)
+
+### Bug Fixes
+
+* **bot:** stop device-flow polling on /cancel ([deec0b2](https://github.com/jullury/akama/commit/deec0b249202221c718f21fdbc36f7ce9094288e))
+
+### Features
+
+* **bot:** add copy button to device-flow authorization code ([122fc48](https://github.com/jullury/akama/commit/122fc48592b7c84435b69d5792463976c63a19ed))
+
 ## [3.24.1](https://github.com/jullury/akama/compare/v3.24.0...v3.24.1) (2026-12-29)
 
 ### Bug Fixes
