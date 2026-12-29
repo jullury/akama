@@ -38,6 +38,33 @@ Compact guidance for agents working in the Akama repository.
 - **No test suite exists.** Build verification is `go build ./...` only.
 - Agent installers are in `internal/agent/runner.go` (`InstallClaudeCmd`, `InstallOpencodeCmd`). Called during `akama init` or via `akama update_agents` (Telegram command). No `install` CLI subcommand exists.
 
+## Commit Convention
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>[optional scope]: <description>
+```
+
+Types:
+- `feat`: new feature
+- `fix`: bug fix
+- `docs`: documentation only changes
+- `style`: formatting, white-space, missing semi-colons, etc (no meaning change)
+- `refactor`: code change that neither fixes a bug nor adds a feature
+- `perf`: code change that improves performance
+- `test`: adding missing tests or correcting existing tests
+- `build`: changes that affect the build system or external dependencies
+- `ci`: changes to CI configuration files and scripts
+- `chore`: other changes that don't modify src or test files
+
+Scopes examples: `config`, `bot`, `job`, `agent`, `storage`, `daemon`, `git`, `provider`, `ci`.
+
+Examples:
+- `feat(job): add auto-confirm plan option`
+- `fix(bot): handle callback query acknowledgement`
+- `docs: update AGENTS.md commit convention`
+
 ## Architecture
 
 - **Single binary, host-native**: `akama` (root `main.go` → `cmd.Execute()`). Runs entirely on the host — no Docker, no PostgreSQL, no containers.
