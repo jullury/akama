@@ -1,3 +1,9 @@
+# [3.24.0](https://github.com/jullury/akama/compare/v3.23.0...v3.24.0) (2026-12-29)
+
+### Features
+
+* **bot:** remove unneeded Refresh/Close buttons, add debug log on Next ([d3b9532](https://github.com/jullury/akama/commit/d3b9532619cb00cfbe4ef305b566d6a80caefb62))
+
 # [3.23.0](https://github.com/jullury/akama/compare/v3.22.0...v3.23.0) (2026-12-29)
 
 ### Bug Fixes
