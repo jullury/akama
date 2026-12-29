@@ -80,12 +80,12 @@ func DefaultConfig() *Config {
 		MaxConcurrentJobs:   5,
 		PollIntervalMins:    0,
 		TriggerLabel:        "akama",
-		AutoConfirmPlan:     true,
-		AutoResolveQuestions: true,
+		AutoConfirmPlan:     false,
+		AutoResolveQuestions: false,
 		QAMaxFixIterations:   5,
 		JobTimeoutMins:       120,
 		PhaseModels:          make(map[string]string),
-		FullAutonomy:         true,
+		FullAutonomy:         false,
 	}
 }
 
