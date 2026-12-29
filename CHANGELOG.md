@@ -1,3 +1,14 @@
+# [3.23.0](https://github.com/jullury/akama/compare/v3.22.0...v3.23.0) (2026-12-29)
+
+### Bug Fixes
+
+* **bot:** protect modelListCache with RWMutex ([06f85fe](https://github.com/jullury/akama/commit/06f85fe24fc051c321c4ba15883c2381e02240e9))
+
+### Features
+
+* **bot:** add Fermer and Rafraîchir buttons to model picker ([15d75d1](https://github.com/jullury/akama/commit/15d75d10eb105ebd550a5298251870a3060738f9))
+* **bot:** pré-charger les listes de modèles dès /config ([8350b2d](https://github.com/jullury/akama/commit/8350b2d3949fba703f29a00006a38be91fe785f1))
+
 # [3.22.0](https://github.com/jullury/akama/compare/v3.21.0...v3.22.0) (2026-12-28)
 
 ### Features
