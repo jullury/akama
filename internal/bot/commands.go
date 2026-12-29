@@ -70,9 +70,9 @@ func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Con
 	}
 
 	var rows [][]tgbotapi.InlineKeyboardButton
-	for _, m := range models[start:end] {
+	for i, m := range models[start:end] {
 		rows = append(rows, tgbotapi.NewInlineKeyboardRow(
-			tgbotapi.NewInlineKeyboardButtonData(m, "config:model:set:"+m),
+			tgbotapi.NewInlineKeyboardButtonData(m, fmt.Sprintf("config:model:set:%s:%d", agentName, start+i)),
 		))
 	}
 

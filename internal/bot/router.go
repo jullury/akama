@@ -659,7 +659,28 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 			}
 			return
 		}
-		if model, ok := strings.CutPrefix(data, "config:model:set:"); ok {
+		if rest, ok := strings.CutPrefix(data, "config:model:set:"); ok {
+			// format: config:model:set:<agentName>:<absoluteModelIndex>
+			parts := strings.SplitN(rest, ":", 2)
+			if len(parts) != 2 {
+				log.Printf("model set: malformed callback data %q", data)
+				return
+			}
+			agentName := parts[0]
+			var index int
+			if _, err := fmt.Sscanf(parts[1], "%d", &index); err != nil {
+				log.Printf("model set: invalid index %q: %v", parts[1], err)
+				return
+			}
+			key := fmt.Sprintf("%d:%s", chatID, agentName)
+			modelListMu.RLock()
+			models := modelListCache[key]
+			modelListMu.RUnlock()
+			if index < 0 || index >= len(models) {
+				log.Printf("model set: index %d out of range (len=%d)", index, len(models))
+				return
+			}
+			model := models[index]
 			cfg, _ := storage.GetUserConfig(b.JobsDB, chatID)
 			if cfg == nil {
 				cfg = &storage.UserConfig{ChatID: chatID}
