@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 
@@ -30,14 +31,23 @@ const modelsPerPage = 8
 // `opencode models` on every call and can return a different total each
 // time (or fail intermittently), which made the picker appear stuck on a
 // page whose "Next" button no longer matched the actual list length.
-var modelListCache = make(map[string][]string)
+var (
+	modelListCache = make(map[string][]string)
+	modelListMu    sync.RWMutex
+)
 
 func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Config) (tgbotapi.InlineKeyboardMarkup, string) {
 	key := fmt.Sprintf("%d:%s", chatID, agentName)
+
+	modelListMu.RLock()
 	models, ok := modelListCache[key]
+	modelListMu.RUnlock()
+
 	if !ok {
 		models = agent.FetchModels(agentName, cfg)
+		modelListMu.Lock()
 		modelListCache[key] = models
+		modelListMu.Unlock()
 	}
 	total := len(models)
 	if total == 0 {
@@ -82,6 +92,12 @@ func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Con
 		rows = append(rows, navRow)
 	}
 
+	// Action row: refresh model list or close the picker
+	rows = append(rows, tgbotapi.NewInlineKeyboardRow(
+		tgbotapi.NewInlineKeyboardButtonData("🔄 Rafraîchir", fmt.Sprintf("config:model:refresh:%s", agentName)),
+		tgbotapi.NewInlineKeyboardButtonData("✕ Fermer", "config:model:close"),
+	))
+
 	title := fmt.Sprintf("Select %s model (page %d/%d):", agentName, page+1, (total+modelsPerPage-1)/modelsPerPage)
 	return tgbotapi.NewInlineKeyboardMarkup(rows...), title
 }
@@ -89,7 +105,20 @@ func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Con
 // clearModelListCache drops any cached model list for a chat+agent so the
 // next picker open re-fetches the current list (e.g. after a model is set).
 func clearModelListCache(chatID int64, agentName string) {
+	modelListMu.Lock()
 	delete(modelListCache, fmt.Sprintf("%d:%s", chatID, agentName))
+	modelListMu.Unlock()
+}
+
+// refreshModelListCache drops the cached model list for a chat+agent and
+// re-fetches it so the picker shows the current list of available models.
+func refreshModelListCache(chatID int64, agentName string, cfg *agent.Config) []string {
+	modelListMu.Lock()
+	delete(modelListCache, fmt.Sprintf("%d:%s", chatID, agentName))
+	models := agent.FetchModels(agentName, cfg)
+	modelListCache[fmt.Sprintf("%d:%s", chatID, agentName)] = models
+	modelListMu.Unlock()
+	return models
 }
 
 func (b *Bot) handleQuickFix(chatID int64) {
