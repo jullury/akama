@@ -291,8 +291,12 @@ func runGrouped(ctx context.Context, groupID string, jobsDB *sql.DB, bot *tgbota
 	}
 
 	if len(cloneFailedJobs) > 0 && len(cloneFailedJobs) == len(jobs) {
-		// All clones failed — clean up the shared workspace
+		// All clones failed — clean up the shared workspace and stop.
+		// Do not continue to the profile pipeline on a missing workspace,
+		// otherwise the spec phase fails trying to write the prompt into a
+		// directory that no longer exists ("no such file or directory").
 		os.RemoveAll(sharedWorkspace)
+		return
 	}
 
 	// Build multi-repo prompt — repos are subdirectories of CWD
