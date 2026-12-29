@@ -83,7 +83,8 @@ func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Con
 			"← Back", fmt.Sprintf("config:model:page:%s:%d", agentName, page-1),
 		))
 	}
-	if end < total {
+	showNext := end < total
+	if showNext {
 		navRow = append(navRow, tgbotapi.NewInlineKeyboardButtonData(
 			"Next →", fmt.Sprintf("config:model:page:%s:%d", agentName, page+1),
 		))
@@ -92,11 +93,8 @@ func buildModelKeyboard(chatID int64, agentName string, page int, cfg *agent.Con
 		rows = append(rows, navRow)
 	}
 
-	// Action row: refresh model list or close the picker
-	rows = append(rows, tgbotapi.NewInlineKeyboardRow(
-		tgbotapi.NewInlineKeyboardButtonData("🔄 Rafraîchir", fmt.Sprintf("config:model:refresh:%s", agentName)),
-		tgbotapi.NewInlineKeyboardButtonData("✕ Fermer", "config:model:close"),
-	))
+	log.Printf("model picker: agent=%s chat=%d page=%d/%d total=%d start=%d end=%d showNext=%v",
+		agentName, chatID, page+1, (total+modelsPerPage-1)/modelsPerPage, total, start, end, showNext)
 
 	title := fmt.Sprintf("Select %s model (page %d/%d):", agentName, page+1, (total+modelsPerPage-1)/modelsPerPage)
 	return tgbotapi.NewInlineKeyboardMarkup(rows...), title
@@ -108,17 +106,6 @@ func clearModelListCache(chatID int64, agentName string) {
 	modelListMu.Lock()
 	delete(modelListCache, fmt.Sprintf("%d:%s", chatID, agentName))
 	modelListMu.Unlock()
-}
-
-// refreshModelListCache drops the cached model list for a chat+agent and
-// re-fetches it so the picker shows the current list of available models.
-func refreshModelListCache(chatID int64, agentName string, cfg *agent.Config) []string {
-	modelListMu.Lock()
-	delete(modelListCache, fmt.Sprintf("%d:%s", chatID, agentName))
-	models := agent.FetchModels(agentName, cfg)
-	modelListCache[fmt.Sprintf("%d:%s", chatID, agentName)] = models
-	modelListMu.Unlock()
-	return models
 }
 
 func (b *Bot) handleQuickFix(chatID int64) {

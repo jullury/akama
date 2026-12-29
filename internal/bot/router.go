@@ -423,14 +423,6 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 		msg := tgbotapi.NewMessage(chatID, title)
 		msg.ReplyMarkup = keyboard
 		b.API.Send(msg)
-	case "config:model:close":
-		// Remove the inline keyboard from the model picker message
-		editMsg := tgbotapi.NewEditMessageText(chatID, query.Message.MessageID, "Sélection de modèle annulée.")
-		editMsg.ReplyMarkup = &tgbotapi.InlineKeyboardMarkup{}
-		if _, err := b.API.Send(editMsg); err != nil {
-			log.Printf("close model picker: %v", err)
-			b.send(chatID, "Sélection de modèle annulée.")
-		}
 	case "config:opencode_provider":
 		if !storage.IsAdmin(b.JobsDB, chatID) {
 			b.send(chatID, "Only the admin can manage OpenCode providers.")
@@ -471,19 +463,6 @@ func (b *Bot) handleCallback(query *tgbotapi.CallbackQuery) {
 	case "config:back":
 		b.handleConfig(chatID)
 	default:
-		if rest, ok := strings.CutPrefix(data, "config:model:refresh:"); ok {
-			agentName := rest
-			cfg := b.agentConfig(chatID)
-			models := refreshModelListCache(chatID, agentName, cfg)
-			keyboard, title := buildModelKeyboard(chatID, agentName, 0, cfg)
-			msg := tgbotapi.NewMessage(chatID, title)
-			msg.ReplyMarkup = keyboard
-			b.API.Send(msg)
-			if len(models) == 0 {
-				b.send(chatID, "Aucun modèle disponible après rafraîchissement.")
-			}
-			return
-		}
 		if rest, ok := strings.CutPrefix(data, "config:opencode_provider:known:"); ok {
 			if !storage.IsAdmin(b.JobsDB, chatID) {
 				b.send(chatID, "Only the admin can manage OpenCode providers.")
