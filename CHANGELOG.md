@@ -1,3 +1,9 @@
+## [3.24.1](https://github.com/jullury/akama/compare/v3.24.0...v3.24.1) (2026-12-29)
+
+### Bug Fixes
+
+* **bot:** use model index instead of name in callback data ([70f3752](https://github.com/jullury/akama/commit/70f37528de38d9137c7ed667666cc8bc1b425f50))
+
 # [3.24.0](https://github.com/jullury/akama/compare/v3.23.0...v3.24.0) (2026-12-29)
 
 ### Features
